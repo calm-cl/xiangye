@@ -1,0 +1,6 @@
+# 运行期依赖
+PyQt5>=5.15,<6
+cryptography>=41
+
+# 打包（开发期）
+pyinstaller>=6.0

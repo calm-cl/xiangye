@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>向野 · 低保真线框（今日 / 专注结算 / 周报）</title>
+<style>
+  :root{
+    --paper:#f3f1ec;
+    --phone:#fffefb;
+    --ink:#23241f;
+    --ink-2:#6b6c62;
+    --ink-3:#9a9b90;
+    --line:#dcd8cf;
+    --line-strong:#c2bdb1;
+    --wash:#f7f5f0;
+    --wash-2:#efece4;
+    --accent:#5a7568;
+    --accent-wash:#e8eeea;
+    --radius:34px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding:44px 40px 72px;
+  }
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  /* ---------- header ---------- */
+  header{max-width:1240px;margin:0 auto 34px}
+  .eyebrow{font-size:11px;letter-spacing:.22em;color:var(--ink-3);text-transform:uppercase;margin-bottom:12px}
+  h1{font-size:26px;font-weight:600;margin:0 0 10px;letter-spacing:-.01em}
+  .lede{font-size:13.5px;line-height:1.85;color:var(--ink-2);max-width:760px;margin:0}
+  .legend{display:flex;flex-wrap:wrap;gap:22px;margin-top:22px;font-size:11.5px;color:var(--ink-2)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+  .lg-hero{background:var(--accent);opacity:.85}
+  .lg-block{background:var(--wash-2);border:1px dashed var(--line-strong)}
+  .lg-main{background:var(--accent-wash);border:1px solid var(--accent)}
+
+  /* ---------- layout ---------- */
+  .board{max-width:1240px;margin:0 auto}
+  .row{display:flex;flex-wrap:wrap;gap:34px;align-items:flex-start;margin-bottom:56px}
+  .frame{width:390px}
+  .frame-head{display:flex;align-items:baseline;gap:10px;margin:0 0 12px 4px}
+  .frame-head b{font-size:13px;font-weight:600}
+  .frame-head span{font-size:11px;color:var(--ink-3)}
+  .frame-note{font-size:11.5px;line-height:1.8;color:var(--ink-2);margin:14px 4px 0;padding-left:11px;border-left:2px solid var(--line)}
+
+  /* ---------- phone ---------- */
+  .phone{
+    width:390px;height:812px;background:var(--phone);
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 18px 0;position:relative;overflow:hidden;
+    box-shadow:0 1px 0 #fff inset, 0 18px 40px -32px rgba(35,36,31,.5);
+    display:flex;flex-direction:column;
+  }
+  .sb{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--ink-3);height:22px;letter-spacing:.04em}
+  .sb .dots{letter-spacing:2px}
+  .screen{flex:1;display:flex;flex-direction:column;padding-top:8px;min-height:0}
+
+  .ttl{font-size:21px;font-weight:600;letter-spacing:-.01em}
+  .sub{font-size:11.5px;color:var(--ink-2);margin-top:5px}
+
+  /* ---------- blocks ---------- */
+  .blk{
+    border:1px dashed var(--line-strong);background:var(--wash);
+    border-radius:16px;padding:12px 13px;position:relative;
+  }
+  .blk + .blk{margin-top:10px}
+  .blk .lab{
+    font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);
+    display:flex;justify-content:space-between;gap:8px;margin-bottom:9px;
+  }
+  .blk .lab em{font-style:normal;letter-spacing:0;text-transform:none;font-size:10px}
+  .ph{height:7px;border-radius:4px;background:#e4e1d8;margin:7px 0}
+  .ph.w88{width:88%} .ph.w64{width:64%} .ph.w44{width:44%} .ph.w30{width:30%}
+  .ph.ink{background:#d6d2c7}
+  .stack{display:flex;flex-direction:column;gap:6px}
+
+  .hero{
+    border:1px solid var(--accent);background:var(--accent-wash);
+    border-radius:20px;padding:15px 15px 14px;margin-top:12px;
+  }
+  .hero .lab{color:var(--accent)}
+  .hero-name{font-size:15.5px;font-weight:600;letter-spacing:-.01em}
+  .hero-meta{font-size:11px;color:var(--ink-2);margin-top:4px}
+
+  .checklist{margin:11px 0 12px;display:flex;flex-direction:column;gap:8px}
+  .chk{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--ink-2)}
+  .chk .box{width:15px;height:15px;border-radius:5px;border:1px solid var(--line-strong);background:#fff;flex:0 0 auto}
+  .chk.on .box{background:var(--accent);border-color:var(--accent)}
+  .chk.on{color:var(--ink)}
+  .chk .t{flex:1}
+  .chk .t s{color:var(--ink-3)}
+
+  .btn{
+    height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+    font-size:13.5px;font-weight:600;letter-spacing:.02em;
+  }
+  .btn-main{background:var(--accent);color:#fff}
+  .btn-ghost{border:1px solid var(--line-strong);color:var(--ink-2);background:transparent}
+  .btn-row{display:flex;gap:9px;margin-top:10px}
+  .btn-row .btn{flex:1}
+
+  /* three accounts */
+  .acct{display:flex;gap:8px;margin-top:10px}
+  .acct .cell{flex:1;border:1px dashed var(--line-strong);border-radius:14px;padding:10px 10px 11px;background:var(--wash)}
+  .acct .k{font-size:9.5px;color:var(--ink-3);letter-spacing:.06em}
+  .acct .v{font-size:16px;font-weight:600;margin-top:6px;letter-spacing:-.02em}
+  .acct .v small{font-size:10px;font-weight:400;color:var(--ink-3);margin-left:2px}
+  .ring{width:40px;height:40px;border-radius:50%;border:3px solid #e4e1d8;border-top-color:var(--accent);border-right-color:var(--accent);margin-top:6px}
+  .spark{height:22px;margin-top:8px}
+  .spark svg{display:block}
+
+  /* feed */
+  .feed{display:flex;flex-direction:column;gap:9px}
+  .feed .it{display:flex;gap:9px;align-items:center;font-size:11.5px;color:var(--ink-2)}
+  .feed .dot{width:6px;height:6px;border-radius:50%;background:var(--line-strong);flex:0 0 auto}
+  .feed .dot.a{background:var(--accent)}
+  .feed .meta{margin-left:auto;font-size:10.5px;color:var(--ink-3)}
+
+  .inbox-line{
+    display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink-2);
+    border:1px dashed var(--line-strong);border-radius:12px;padding:9px 11px;margin-top:10px;background:#fff;
+  }
+  .badge{font-size:10px;color:var(--accent);background:var(--accent-wash);border-radius:999px;padding:2px 7px;font-weight:600}
+
+  /* tab bar + fab */
+  .tabbar{
+    margin-top:auto;display:flex;justify-content:space-between;align-items:center;
+    border-top:1px solid var(--line);padding:11px 8px 16px;font-size:9.5px;color:var(--ink-3);
+  }
+  .tabbar .t{flex:1;text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px}
+  .tabbar .ic{width:17px;height:17px;border-radius:6px;border:1px solid var(--line-strong)}
+  .tabbar .t.on{color:var(--ink)}
+  .tabbar .t.on .ic{background:var(--accent);border-color:var(--accent)}
+  .fabgap{width:56px}
+  .fab{
+    position:absolute;right:20px;bottom:78px;width:54px;height:54px;border-radius:50%;
+    background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;
+    font-size:22px;font-weight:300;box-shadow:0 10px 22px -12px rgba(90,117,104,.9);
+  }
+  .fab::after{
+    content:"长按 · 记一笔";position:absolute;right:62px;top:18px;white-space:nowrap;
+    font-size:10px;color:var(--ink-3);
+  }
+
+  /* marker */
+  .m{
+    position:absolute;top:-8px;left:-8px;width:19px;height:19px;border-radius:50%;
+    background:#fff;border:1px solid var(--accent);color:var(--accent);
+    font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;
+    font-family:ui-monospace,Menlo,monospace;
+  }
+
+  /* settle page */
+  .bigtime{font-size:44px;font-weight:300;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+  .bigtime small{font-size:12px;font-weight:400;color:var(--ink-3);letter-spacing:0;margin-left:6px}
+  .kv{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-2);padding:5px 0}
+  .kv b{font-weight:600;color:var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+  .chip{font-size:10.5px;color:var(--ink-2);border:1px solid var(--line-strong);border-radius:999px;padding:4px 9px;background:#fff}
+  .chip.on{color:var(--accent);border-color:var(--accent);background:var(--accent-wash);font-weight:600}
+  .auto{display:flex;flex-direction:column;gap:7px}
+  .auto .ar{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink-2)}
+  .auto .ar .k{width:14px;height:14px;border-radius:4px;background:var(--accent-wash);border:1px solid var(--accent);flex:0 0 auto}
+  .auto .ar .v{margin-left:auto;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .tiny{font-size:10px;color:var(--ink-3);line-height:1.7;margin-top:8px}
+
+  /* report */
+  .wk{display:flex;align-items:baseline;justify-content:space-between}
+  .nav{display:flex;gap:14px;color:var(--ink-3);font-size:12px}
+  .quote{font-size:13px;line-height:1.75;color:var(--ink);margin-top:10px;letter-spacing:.01em}
+  .figs{display:flex;gap:8px;margin-top:11px}
+  .fig{flex:1;border:1px dashed var(--line-strong);border-radius:14px;padding:10px;background:var(--wash)}
+  .fig .k{font-size:9.5px;color:var(--ink-3)}
+  .fig .v{font-size:19px;font-weight:600;margin-top:5px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .fig .d{font-size:9.5px;color:var(--ink-3);margin-top:3px}
+  .chart{margin-top:9px}
+  .chart svg{display:block;width:100%;height:auto}
+  .axis{display:flex;justify-content:space-between;font-size:9px;color:var(--ink-3);margin-top:5px}
+  .bar{display:flex;height:9px;border-radius:5px;overflow:hidden;margin-top:8px;background:var(--wash-2)}
+  .bar i{display:block;height:100%}
+  .barlegend{display:flex;flex-wrap:wrap;gap:10px;font-size:9.5px;color:var(--ink-3);margin-top:7px}
+  .barlegend s{text-decoration:none;display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px}
+  .insight{border-left:2px solid var(--accent);padding-left:10px;font-size:11.5px;line-height:1.8;color:var(--ink-2);margin-top:10px}
+  .todo{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+  .todo .r{display:flex;gap:8px;font-size:11.5px;color:var(--ink-2)}
+  .todo .r b{color:var(--ink);font-weight:600}
+
+  /* aux small screens */
+  .aux{display:flex;flex-wrap:wrap;gap:34px;align-items:flex-start}
+  .aux .frame{width:390px}
+  .sheet{
+    margin-top:auto;border:1px solid var(--line-strong);border-bottom:none;border-radius:22px 22px 0 0;
+    background:#fff;padding:10px 16px 0;box-shadow:0 -10px 30px -24px rgba(35,36,31,.6);
+  }
+  .grab{width:38px;height:4px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+  .amount{font-size:34px;font-weight:300;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .amount small{font-size:14px;color:var(--ink-3);margin-right:3px}
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;padding-bottom:12px}
+  .key{height:38px;display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--ink);border-radius:10px;background:var(--wash);font-variant-numeric:tabular-nums}
+  .key.dim{color:var(--ink-3)}
+  .seg{display:flex;gap:6px;margin-top:10px}
+  .seg .s{flex:1;text-align:center;font-size:11px;padding:7px 0;border-radius:10px;border:1px solid var(--line-strong);color:var(--ink-2)}
+  .seg .s.on{background:var(--accent-wash);border-color:var(--accent);color:var(--accent);font-weight:600}
+
+  .grp{font-size:9.5px;letter-spacing:.14em;color:var(--ink-3);margin:14px 0 8px}
+  .rm{display:flex;gap:9px;align-items:flex-start;border:1px dashed var(--line-strong);border-radius:13px;padding:10px;background:var(--wash);margin-bottom:8px}
+  .rm .sev{width:3px;align-self:stretch;border-radius:2px;background:var(--line-strong)}
+  .rm.hi .sev{background:var(--accent)}
+  .rm .body{flex:1;font-size:11.5px;color:var(--ink-2);line-height:1.65}
+  .rm .body b{display:block;font-size:12px;color:var(--ink);font-weight:600;margin-bottom:3px}
+  .rm .go{font-size:10px;color:var(--accent);font-weight:600;white-space:nowrap}
+
+  footer{max-width:1240px;margin:0 auto;font-size:11px;color:var(--ink-3);line-height:1.9;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">Low-fidelity wireframe · v0.1</div>
+  <h1>向野 · 三张关键页面低保真</h1>
+  <p class="lede">
+    仅呈现区块层级、信息密度与主行动位置，不含视觉稿与真实数据。单一强调色用于标记「可交互 / 主行动」，
+    虚线灰块代表内容容器。每屏只有一个主行动，编号标记对应文末注记与设计文档章节。
+  </p>
+  <div class="legend">
+    <span><i class="lg-main"></i>主行动区（唯一）</span>
+    <span><i class="lg-block"></i>内容区块（可上下滚动）</span>
+    <span><i class="lg-hero"></i>强调色命中：状态/可点</span>
+  </div>
+</header>
+
+<main class="board">
+
+<!-- ============ 1 今日 ============ -->
+<div class="row">
+  <div class="frame">
+    <div class="frame-head"><b>1 · 今日</b><span>Tab 1 / 主行动：开始专注</span></div>
+    <div class="phone">
+      <div class="sb"><span>9:41</span><span class="dots">●●● ᯤ ▮</span></div>
+      <div class="screen">
+
+        <div style="display:flex;align-items:flex-start;justify-content:space-between">
+          <div>
+            <div class="ttl">今日</div>
+            <div class="sub">11月20日 周四 · 已专注 1 小时 12 分</div>
+          </div>
+          <div class="badge" style="margin-top:6px">收件箱 2</div>
+        </div>
+
+        <!-- hero -->
+        <div class="hero">
+          <div class="m">1</div>
+          <div class="lab"><span>当前场景 · 模板</span><em>切换 ›</em></div>
+          <div class="hero-name">备考冲刺</div>
+          <div class="hero-meta">今日 2 / 3 个习惯 · 目标 90 分钟</div>
+
+          <div class="checklist">
+            <div class="chk on"><span class="box"></span><span class="t">晨间复盘 20 分钟</span></div>
+            <div class="chk on"><span class="box"></span><span class="t">背单词 40 个</span></div>
+            <div class="chk"><span class="box"></span><span class="t">数学错题 1 组 · 预计 45 分钟</span></div>
+          </div>
+
+          <div class="btn btn-main">开始专注 · 45 分钟</div>
+          <div class="tiny">开始后本屏收起，进入专注态；结算在结束后单独成页。</div>
+        </div>
+
+        <!-- accounts -->
+        <div class="acct">
+          <div class="cell" style="position:relative"><div class="m">2</div>
+            <div class="k">时间资产</div>
+            <div class="v">12.5<small>h</small></div>
+            <div class="spark"><svg width="100%" height="22" viewBox="0 0 80 22" preserveAspectRatio="none"><polyline points="0,16 13,13 26,15 39,9 52,11 65,6 80,7" fill="none" stroke="#5a7568" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+          </div>
+          <div class="cell">
+            <div class="k">预算余额</div>
+            <div class="v">¥420<small>/600</small></div>
+            <div class="ring"></div>
+          </div>
+          <div class="cell">
+            <div class="k">连续打卡</div>
+            <div class="v">7<small>天</small></div>
+            <div class="spark"><svg width="100%" height="22" viewBox="0 0 80 22" preserveAspectRatio="none"><polyline points="0,18 11,18 11,13 22,13 22,15 33,15 33,10 44,10 44,11 55,11 55,7 66,7 66,5 80,5" fill="none" stroke="#b9b4a6" stroke-width="1.4"/></svg></div>
+          </div>
+        </div>
+
+        <!-- recent -->
+        <div class="blk" style="margin-top:10px;position:relative">
+          <div class="m">3</div>
+          <div class="lab"><span>最近记录</span><em>全部 ›</em></div>
+          <div class="feed">
+            <div class="it"><i class="dot a"></i><span>专注 · 备考冲刺</span><span class="meta">+42 分钟</span></div>
+            <div class="it"><i class="dot"></i><span>记账 · 餐饮</span><span class="meta">¥18.00</span></div>
+            <div class="it"><i class="dot"></i><span>打卡 · 背单词</span><span class="meta">21:08</span></div>
+          </div>
+        </div>
+
+        <!-- inbox -->
+        <div class="inbox-line" style="position:relative">
+          <div class="m">4</div>
+          <span>提醒收件箱</span>
+          <span class="badge">1 条待处理</span>
+          <span style="margin-left:auto;color:#9a9b90">›</span>
+        </div>
+
+      </div>
+
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="t on"><span class="ic"></span>今日</div>
+        <div class="t"><span class="ic"></span>专注</div>
+        <div class="fabgap"></div>
+        <div class="t"><span class="ic"></span>账本</div>
+        <div class="t"><span class="ic"></span>我的</div>
+      </div>
+    </div>
+    <p class="frame-note">
+      ① 主行动区：模板卡内直接勾选习惯（就地完成，不跳页），主按钮只保留「开始专注」。<br>
+      ② 三账户并排：数值 + 迷你趋势/进度环，不上图表。<br>
+      ③ 混合时间线只留 3 条，避免首页变流水页。<br>
+      ④ 收件箱以单行入口 + 待处理计数出现，不弹窗。
+    </p>
+  </div>
+
+<!-- ============ 2 结算 ============ -->
+  <div class="frame">
+    <div class="frame-head"><b>2 · 专注结束结算</b><span>模态整页 / 主行动：保存</span></div>
+    <div class="phone">
+      <div class="sb"><span>9:41</span><span class="dots">●●● ᯤ ▮</span></div>
+      <div class="screen">
+
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="nav" style="font-size:12px;color:var(--ink-3)">‹ 返回</div>
+          <div class="badge">已暂停 3 次</div>
+        </div>
+
+        <div style="margin-top:18px;position:relative">
+          <div class="m">1</div>
+          <div class="sub" style="margin:0 0 10px">本次专注</div>
+          <div class="bigtime">47:12<small>净专注</small></div>
+          <div class="tiny" style="margin-top:8px">09:02 开始 · 09:58 结束 · 含暂停 4 分 30 秒（不计入）</div>
+        </div>
+
+        <div class="blk" style="margin-top:16px;position:relative">
+          <div class="m">2</div>
+          <div class="lab"><span>归属</span><em>可改</em></div>
+          <div class="stack">
+            <div class="kv"><span>场景模板</span><b>备考冲刺</b></div>
+            <div class="kv"><span>关联习惯</span><b>数学错题 1 组</b></div>
+          </div>
+          <div class="chips">
+            <span class="chip on">专注</span>
+            <span class="chip">疲惫</span>
+            <span class="chip">心流</span>
+            <span class="chip">+</span>
+          </div>
+        </div>
+
+        <div class="blk" style="margin-top:10px;position:relative">
+          <div class="m">3</div>
+          <div class="lab"><span>将自动记录</span><em>规则预览</em></div>
+          <div class="auto">
+            <div class="ar"><i class="k"></i><span>时间资产存入</span><span class="v">+47 分</span></div>
+            <div class="ar"><i class="k"></i><span>储蓄目标「旅行」</span><span class="v">+¥3.90</span></div>
+            <div class="ar"><i class="k"></i><span>记账 · 零支出</span><span class="v">1 笔</span></div>
+          </div>
+          <div class="tiny">均可在保存后 10 秒内撤销，或稍后在「记录详情 → 来源规则」里回退。</div>
+        </div>
+
+        <div class="blk" style="margin-top:10px;position:relative">
+          <div class="m">4</div>
+          <div class="lab"><span>备注</span><em>选填</em></div>
+          <div class="ph w88"></div>
+          <div class="ph w44"></div>
+        </div>
+
+        <div style="margin-top:auto;padding-bottom:18px">
+          <div class="btn btn-main" style="position:relative"><div class="m">5</div>保存结算</div>
+          <div class="btn-row">
+            <div class="btn btn-ghost">调整结束时间</div>
+            <div class="btn btn-ghost">丢弃本次</div>
+          </div>
+          <div class="tiny" style="text-align:center;margin-top:9px">不上传、不催促；丢需要长按确认。</div>
+        </div>
+
+      </div>
+    </div>
+    <p class="frame-note">
+      ① 净专注是主视觉，无倒计时、无「失败」措辞；暂停次数只作说明。<br>
+      ② 归属默认继承模板，改归属是一次点选，不跳页。<br>
+      ③ 规则结果在保存前预览，保存后 10 秒可撤销。<br>
+      ④ 备注折叠为一行，不强制输入。<br>
+      ⑤ 唯一主按钮；「调整结束时间」用于后台被杀后的校准。
+    </p>
+  </div>
+
+<!-- ============ 3 周报 ============ -->
+  <div class="frame">
+    <div class="frame-head"><b>3 · 周报</b><span>我的 › 周报 / 主行动：导出</span></div>
+    <div class="phone">
+      <div class="sb"><span>9:41</span><span class="dots">●●● ᯤ ▮</span></div>
+      <div class="screen">
+
+        <div class="wk">
+          <div class="ttl">第 47 周</div>
+          <div class="nav"><span>‹</span><span>11.16 – 11.22</span><span style="color:#c2bdb1">›</span></div>
+        </div>
+
+        <div class="quote">
+          这周你把最多的时间给了备考，专注集中在上午；
+          消费比上周少了一顿外卖的钱，冲动消费 2 次，都发生在家务日之后。
+        </div>
+
+        <div class="figs">
+          <div class="fig"><div class="k">净专注</div><div class="v">8h20m</div><div class="d">↑ 12% 较上周</div></div>
+          <div class="fig"><div class="k">打卡率</div><div class="v">86%</div><div class="d">18 / 21</div></div>
+          <div class="fig"><div class="k">支出</div><div class="v">¥382</div><div class="d">预算 64%</div></div>
+        </div>
+
+        <div class="blk" style="margin-top:11px;position:relative">
+          <div class="m">1</div>
+          <div class="lab"><span>专注分布</span><em>周一 – 周日</em></div>
+          <div class="chart">
+            <svg viewBox="0 0 300 96" preserveAspectRatio="none" aria-label="每日专注时长趋势">
+              <line x1="0" y1="72" x2="300" y2="72" stroke="#e4e1d8" stroke-width="1"/>
+              <line x1="0" y1="40" x2="300" y2="40" stroke="#efece4" stroke-width="1" stroke-dasharray="3 3"/>
+              <polyline points="8,58 54,44 100,66 146,28 192,36 238,18 284,50"
+                        fill="none" stroke="#5a7568" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+              <circle cx="146" cy="28" r="3" fill="#fff" stroke="#5a7568" stroke-width="1.6"/>
+              <circle cx="284" cy="50" r="3" fill="#fff" stroke="#5a7568" stroke-width="1.6"/>
+            </svg>
+          </div>
+          <div class="axis"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+          <div class="tiny">峰值周四 2h05m · 低谷周日 25 分钟</div>
+        </div>
+
+        <div class="blk" style="margin-top:10px;position:relative">
+          <div class="m">2</div>
+          <div class="lab"><span>消费结构</span><em>按分类</em></div>
+          <div class="bar">
+            <i style="width:38%;background:#5a7568"></i>
+            <i style="width:24%;background:#8fa89b"></i>
+            <i style="width:18%;background:#b9c7bf"></i>
+            <i style="width:12%;background:#d8d4c9"></i>
+            <i style="width:8%;background:#e4e1d8"></i>
+          </div>
+          <div class="barlegend">
+            <span><s style="background:#5a7568"></s>餐饮 38%</span>
+            <span><s style="background:#8fa89b"></s>交通 24%</span>
+            <span><s style="background:#b9c7bf"></s>学习 18%</span>
+            <span><s style="background:#d8d4c9"></s>娱乐 12%</span>
+            <span><s style="background:#e4e1d8"></s>其他 8%</span>
+          </div>
+          <div class="insight">冲动消费 2 次、¥46。两次都标记了「疲惫」，且都发生在未打卡的日子。</div>
+        </div>
+
+        <div class="blk" style="margin-top:10px;position:relative">
+          <div class="m">3</div>
+          <div class="lab"><span>下周三件事</span><em>可一键转提醒</em></div>
+          <div class="todo">
+            <div class="r"><b>1</b><span>把备考专注固定在 09:00，避开晚间中断</span></div>
+            <div class="r"><b>2</b><span>周日补一次 15 分钟复盘，打卡率可到 90%</span></div>
+            <div class="r"><b>3</b><span>娱乐预算下调 ¥50，转为旅行储蓄</span></div>
+          </div>
+        </div>
+
+        <div style="margin-top:auto;padding-bottom:16px">
+          <div class="btn btn-main" style="position:relative"><div class="m">4</div>导出本周（CSV + JSON）</div>
+          <div class="tiny" style="text-align:center;margin-top:8px">免费、完整、不设会员墙。</div>
+        </div>
+
+      </div>
+    </div>
+    <p class="frame-note">
+      ①② 图表只出现在周报；结构用单条 100% 堆叠而非饼图，减少视觉噪音。<br>
+      ③ 洞见以自然语言段落呈现，不堆指标；建议可直接转为提醒，但仍只进收件箱。<br>
+      ④ 主行动放在页尾：导出本周。周报是读的，不是操作的。
+    </p>
+  </div>
+</div>
+
+<!-- ============ 辅助：快速记账 + 收件箱 ============ -->
+<div class="aux">
+  <div class="frame">
+    <div class="frame-head"><b>附 1 · 快速记一笔</b><span>悬浮按钮长按 / 3 步内完成</span></div>
+    <div class="phone">
+      <div class="sb"><span>9:41</span><span class="dots">●●● ᯤ ▮</span></div>
+      <div class="screen" style="opacity:.35">
+        <div class="ttl">今日</div>
+        <div class="sub">背景压暗，抽屉自底部升起</div>
+        <div class="blk" style="margin-top:14px"><div class="ph w88"></div><div class="ph w64"></div></div>
+        <div class="blk"><div class="ph w88"></div><div class="ph w44"></div></div>
+      </div>
+
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="lab" style="font-size:9.5px;letter-spacing:.14em;color:#9a9b90;display:flex;justify-content:space-between">
+          <span>记一笔</span><span style="letter-spacing:0">今天 · 分类已预填</span>
+        </div>
+        <div style="margin-top:6px"><span class="amount"><small>¥</small>18.00</span></div>
+
+        <div class="seg">
+          <div class="s on">餐饮</div><div class="s">交通</div><div class="s">学习</div><div class="s">娱乐</div><div class="s">+</div>
+        </div>
+
+        <div class="chips" style="margin-top:9px">
+          <span class="chip on">冲动?</span><span class="chip">疲惫</span><span class="chip">＋情绪</span>
+          <span class="chip" style="margin-left:auto">备注</span>
+        </div>
+
+        <div class="keypad">
+          <div class="key">1</div><div class="key">2</div><div class="key">3</div>
+          <div class="key">4</div><div class="key">5</div><div class="key">6</div>
+          <div class="key">7</div><div class="key">8</div><div class="key">9</div>
+          <div class="key dim">.</div><div class="key">0</div><div class="key dim">⌫</div>
+        </div>
+        <div class="btn btn-main" style="margin:0 0 18px">保存 · 3 秒可撤销</div>
+      </div>
+    </div>
+    <p class="frame-note">
+      打开即焦点在金额，分类取上次使用；保存即写本地库，不等网络。
+      第 1 步输入金额，第 2 步（可选）改分类，第 3 步保存 = 上限 3 步。
+    </p>
+  </div>
+
+  <div class="frame">
+    <div class="frame-head"><b>附 2 · 提醒收件箱</b><span>唯一提醒出口 / 按紧急度分组</span></div>
+    <div class="phone">
+      <div class="sb"><span>9:41</span><span class="dots">●●● ᯤ ▮</span></div>
+      <div class="screen">
+        <div class="wk">
+          <div class="ttl" style="font-size:19px">收件箱</div>
+          <div class="nav"><span style="font-size:11px">全部已读</span></div>
+        </div>
+        <div class="sub" style="margin-top:6px">没有弹窗，没有红点轰炸。来这里的都是可以稍后处理的事。</div>
+
+        <div class="grp">需处理 · 1</div>
+        <div class="rm hi">
+          <div class="sev"></div>
+          <div class="body"><b>「背单词」连续 3 天未打卡</b>中性提示：已自动从连续计数中重置，历史不受影响。</div>
+          <div class="go">查看</div>
+        </div>
+
+        <div class="grp">本周内 · 2</div>
+        <div class="rm">
+          <div class="sev"></div>
+          <div class="body"><b>餐饮预算已用 82%</b>剩余 ¥108，按当前节奏将在周日触顶。</div>
+          <div class="go">查看</div>
+        </div>
+        <div class="rm">
+          <div class="sev"></div>
+          <div class="body"><b>本周专注 6h40m / 目标 9h</b>还差 2h20m，剩 3 天。</div>
+          <div class="go">查看</div>
+        </div>
+
+        <div class="grp">以后再说 · 1</div>
+        <div class="rm">
+          <div class="sev"></div>
+          <div class="body"><b>「旅行」储蓄已达 62%</b>里程碑记录，不需要动作。</div>
+          <div class="go">知道了</div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div class="t on"><span class="ic"></span>今日</div>
+        <div class="t"><span class="ic"></span>专注</div>
+        <div class="fabgap"></div>
+        <div class="t"><span class="ic"></span>账本</div>
+        <div class="t"><span class="ic"></span>我的</div>
+      </div>
+    </div>
+    <p class="frame-note">
+      三档分组固定为「需处理 / 本周内 / 以后再说」；断签只陈述事实与后果，不含「失败」「退步」。
+      条目只有两种动作：查看 或 知道了，不提供补签与付费入口。
+    </p>
+  </div>
+
+  <div class="frame" style="max-width:390px">
+    <div class="frame-head"><b>注记 · 约束落点</b><span>对照设计文档 §1</span></div>
+    <div style="border:1px dashed var(--line-strong);border-radius:16px;padding:16px 16px;background:var(--wash);font-size:11.5px;line-height:1.95;color:var(--ink-2)">
+      <p style="margin:0 0 8px"><b style="color:var(--ink)">无倒计时</b>：专注页只有上行计时，结算页只给净时长。</p>
+      <p style="margin:0 0 8px"><b style="color:var(--ink)">无打断</b>：全部提醒收敛到附 2，页面内只出现一行入口。</p>
+      <p style="margin:0 0 8px"><b style="color:var(--ink)">低摩擦</b>：记账抽屉无必填项，分类与日期预填，保存即本地落库。</p>
+      <p style="margin:0 0 8px"><b style="color:var(--ink)">无惩罚</b>：断签文案为中性陈述，不设补签费与奖励梯度。</p>
+      <p style="margin:0 0 8px"><b style="color:var(--ink)">单一主行动</b>：今日=开始专注，结算=保存，周报=导出。</p>
+      <p style="margin:0"><b style="color:var(--ink)">图表克制</b>：周报 1 条折线 + 1 条堆叠，首页只有迷你趋势与进度环。</p>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<footer>
+  全线框为静态 HTML，无外部依赖，可直接双击打开。强调色仅一处（#5A7568），其余为中性灰阶；
+  字号与间距为示意值，最终以设计 Token 为准。详细规则见同目录 <span class="mono">growth-app-design.md</span>。
+</footer>
+
+</body>
+</html>

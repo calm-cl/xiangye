@@ -1,0 +1,179 @@
+-- 向野 · Windows 桌面版本地库 schema（v1）
+-- 约定：金额在内存中为整数分（*_cents），落盘时敏感列以 AES-256-GCM 密文（TEXT）保存；
+--      时间 *_ms 毫秒；日期 local_date 为 YYYY-MM-DD。
+-- 加密列在注释中标明 [enc]，AAD 绑定 表名|列名，防止密文被搬到别的列。
+
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS template (
+  id                 TEXT PRIMARY KEY,
+  name               TEXT NOT NULL,
+  habit_ids          TEXT NOT NULL DEFAULT '[]',
+  focus_preset_ms    INTEGER NOT NULL DEFAULT 0,
+  budget_limit_cents TEXT,             -- [enc]
+  accent             TEXT,
+  is_preset          INTEGER NOT NULL DEFAULT 0,
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL,
+  deleted_at         INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS habit (
+  id                  TEXT PRIMARY KEY,
+  name                TEXT NOT NULL,
+  template_id         TEXT,
+  cadence             TEXT NOT NULL DEFAULT 'daily',
+  target_per_week     INTEGER NOT NULL DEFAULT 7,
+  default_txn_cents   TEXT,            -- [enc]
+  default_category_id TEXT,
+  tag_ids             TEXT NOT NULL DEFAULT '[]',
+  remark              TEXT,            -- [enc]
+  created_at          INTEGER NOT NULL,
+  updated_at          INTEGER NOT NULL,
+  archived_at         INTEGER,
+  deleted_at          INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_habit_template ON habit(template_id);
+
+CREATE TABLE IF NOT EXISTS checkin (
+  id          TEXT PRIMARY KEY,
+  habit_id    TEXT NOT NULL,
+  local_date  TEXT NOT NULL,
+  status      TEXT NOT NULL,
+  source      TEXT NOT NULL DEFAULT 'manual',
+  tag_ids     TEXT NOT NULL DEFAULT '[]',
+  remark      TEXT,                    -- [enc]
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  deleted_at  INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_checkin_habit_date ON checkin(habit_id, local_date);
+
+CREATE TABLE IF NOT EXISTS focus_session (
+  id                    TEXT PRIMARY KEY,
+  state                 TEXT NOT NULL,
+  start_ms              INTEGER NOT NULL,
+  start_elapsed_ms      INTEGER,
+  paused_intervals      TEXT NOT NULL DEFAULT '[]',
+  end_ms                INTEGER,
+  focused_ms            INTEGER,
+  last_persisted_at_ms  INTEGER NOT NULL,
+  max_observed_ms       INTEGER NOT NULL DEFAULT 0,
+  clock_anomaly         INTEGER NOT NULL DEFAULT 0,
+  template_id           TEXT,
+  habit_id              TEXT,
+  tag_ids               TEXT NOT NULL DEFAULT '[]',
+  remark                TEXT,          -- [enc]
+  created_at            INTEGER NOT NULL,
+  updated_at            INTEGER NOT NULL,
+  deleted_at            INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_session_start ON focus_session(start_ms);
+CREATE INDEX IF NOT EXISTS idx_session_state ON focus_session(state);
+
+CREATE TABLE IF NOT EXISTS txn (
+  id            TEXT PRIMARY KEY,
+  amount_cents  TEXT NOT NULL,         -- [enc] 整数分的密文
+  type          TEXT NOT NULL,
+  category_id   TEXT,
+  category_name TEXT,                  -- [enc]
+  is_impulse    INTEGER NOT NULL DEFAULT 0,
+  occurred_at   INTEGER NOT NULL,
+  local_date    TEXT NOT NULL,
+  source        TEXT NOT NULL DEFAULT 'manual',
+  rule_run_id   TEXT,
+  goal_id       TEXT,
+  template_id   TEXT,
+  tag_ids       TEXT NOT NULL DEFAULT '[]',
+  remark        TEXT,                  -- [enc]
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  deleted_at    INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_txn_date ON txn(local_date);
+CREATE INDEX IF NOT EXISTS idx_txn_category ON txn(category_id, local_date);
+
+CREATE TABLE IF NOT EXISTS rule (
+  id             TEXT PRIMARY KEY,
+  name           TEXT NOT NULL,
+  trigger_type   TEXT NOT NULL,
+  trigger_ref_id TEXT,
+  action_type    TEXT NOT NULL,
+  action_payload TEXT NOT NULL,        -- [enc] JSON 密文（可能含金额）
+  enabled        INTEGER NOT NULL DEFAULT 1,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  deleted_at     INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS rule_run (
+  id               TEXT PRIMARY KEY,
+  rule_id          TEXT NOT NULL,
+  trigger_event_id TEXT NOT NULL,
+  result_type      TEXT NOT NULL,
+  result_id        TEXT,
+  status           TEXT NOT NULL DEFAULT 'applied',
+  created_at       INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_rule_run ON rule_run(rule_id, trigger_event_id);
+
+CREATE TABLE IF NOT EXISTS time_asset_entry (
+  id               TEXT PRIMARY KEY,
+  delta_ms         TEXT NOT NULL,      -- [enc]
+  reason           TEXT NOT NULL,
+  ref_id           TEXT,
+  balance_after_ms TEXT NOT NULL,      -- [enc]
+  created_at       INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_created ON time_asset_entry(created_at);
+
+CREATE TABLE IF NOT EXISTS savings_goal (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,          -- [enc]
+  target_cents TEXT NOT NULL,          -- [enc]
+  deadline     TEXT,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  deleted_at   INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS reminder (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  severity   TEXT NOT NULL,
+  ref_type   TEXT NOT NULL,
+  ref_id     TEXT NOT NULL,
+  title      TEXT NOT NULL,            -- [enc]
+  body       TEXT NOT NULL,            -- [enc]
+  state      TEXT NOT NULL DEFAULT 'unread',
+  period_key TEXT NOT NULL,
+  due_at     INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reminder ON reminder(kind, ref_id, period_key);
+CREATE INDEX IF NOT EXISTS idx_reminder_state ON reminder(state, severity);
+
+CREATE TABLE IF NOT EXISTS tag (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  builtin    INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sync_outbox (
+  id         TEXT PRIMARY KEY,
+  entity     TEXT NOT NULL,
+  entity_id  TEXT NOT NULL,
+  op         TEXT NOT NULL,
+  payload    TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  synced_at  INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
