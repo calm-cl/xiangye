@@ -53,6 +53,13 @@
 - 每天净专注柱状图、支出结构占比；可切「上一周 / 本周 / 下一周」。
 - 文案与建议由固定规则生成（不接大模型），只描述趋势，不做评判。
 
+### 今日灵感
+
+- 今日页统计卡下方一张折叠卡：默认 3 条，展开 10 条；没有滚动加载，不制造信息压力。
+- P0 只支持**手动粘贴**：一行一条 `标题 | 链接`，只有标题也可以；不联网、不抓正文与图片。
+- 每条可以「存为灵感」或「今天做一件」；任务可挂到一个习惯或场景模板，完成不自动打卡。
+- 灵感库抽屉支持搜索；缓存只在本机，已存灵感与任务随加密同步与导出。
+
 ### 收件箱
 
 - 按「需要处理 / 本周内 / 稍后」三档分组；可「标为已读」或「处理完」。
@@ -152,6 +159,16 @@ python -m PyInstaller --noconfirm xiangye.spec
 - 连续 5 次密码错误后临时锁定，等待时间逐次递增（最长 30 分钟）。
 
 
+### 热点与今日灵感（P0）
+
+1. 今日页点「手动粘贴」（`Ctrl+Shift+V`）→ 一行一条 `标题 | 链接`，只有标题也可以。
+2. 卡片默认 3 条，点「展开」看 10 条；`Ctrl+R` 重读本地缓存（P0 不联网）。
+3. 某条点「存为灵感」进灵感库；「今天做一件」选择习惯或场景模板，加入当天。
+4. 卡片下方勾选完成；灵感库抽屉可搜索、再次安排。
+5. 已存灵感与任务随加密同步与导出；热点缓存只在本机，不进同步包、不进导出。
+
+快捷键：`Alt+S` 存为灵感、`Alt+T` 今天做一件、`Alt+O` 打开链接、`F1` 完整清单。对话框里 `Enter` 提交，中文输入法组词时不会误触；`Ctrl+Enter` 保底，空值禁用。
+
 一个完整闭环：
 
 1. 今日页打卡（或先新建习惯）。
@@ -168,6 +185,11 @@ python -m PyInstaller --noconfirm xiangye.spec
 | `F5` | 刷新全部页面 |
 | `Ctrl+E` | 导出数据（等同于设置页「导出到文件…」） |
 | `Ctrl+L` | 立即锁定 |
+| `F1` | 查看快捷键清单（由注册表生成） |
+| `Ctrl+R` | 刷新今日灵感卡（P0 只重读本地缓存） |
+| `Ctrl+Shift+V` | 手动粘贴热点 |
+| `Alt+S` / `Alt+T` / `Alt+O` | 灵感卡：存为灵感 / 今天做一件 / 打开链接 |
+| `Ctrl+Enter` | 对话框提交（输入法组词时也可用；空值禁用） |
 | `Ctrl+1` ~ `Ctrl+7` | 切换到第 1~7 个页面（今日/专注/记账/周报/收件箱/规则/设置） |
 
 ### 数据目录
@@ -201,7 +223,7 @@ python -m PyInstaller --noconfirm xiangye.spec
 
 - `transactions.csv`、`focus_sessions.csv`、`checkins.csv`、`time_asset_ledger.csv`
 - `rules.csv`、`rule_runs.csv`、`savings_goals.csv`、`reminders.csv`
-- `habits.csv`、`templates.csv`
+- `habits.csv`、`templates.csv`、`inspirations_saved.csv`、`inspiration_tasks.csv`
 - `meta.json`：schema 版本、导出版本、导出时间、各表条数、明文提示
 - `full.json`：以上数据的结构化全量副本
 
@@ -283,13 +305,15 @@ xiangye-export-20261124-1830.zip
 | [docs/growth-app-design.md](docs/growth-app-design.md) | 产品设计与技术决策：问题定义、约束清单、页面与交互、数据模型、计时与规则算法、加密与导出策略 |
 | [docs/auth-design.md](docs/auth-design.md) | 登录模块：密钥层级、状态机、错误文案、改密与锁定、跨页面守卫、AuthProvider 抽象与手机号/第三方登录设计、迁移与恢复码取舍 |
 | [docs/sync-design.md](docs/sync-design.md) | 加密文件同步：包格式、同步口令与登录口令的关系、合并与冲突、墓碑、原子替换、WebDAV/S3 适配、兼容性与测试矩阵 |
+| [docs/hotspot-inspiration-keyboard-proposal.md](docs/hotspot-inspiration-keyboard-proposal.md) | 热点聚合、每日灵感与键盘效率：信息架构、数据模型、降级策略、快捷键与输入法处理、P0–P2 分期 |
 | [docs/wireframes.html](docs/wireframes.html) | 七个页面的线框与视觉基调（浏览器直接打开即可查看，无需服务端） |
 
-桌面端代码按这两份文档落地；遇到「为什么这样设计」的问题，先看设计文档，再看实现。
+桌面端代码按这些文档落地；遇到「为什么这样设计」的问题，先看设计文档，再看实现。
 
 ## 当前边界（没有做的部分）
 
 - 没有云端账号体系、手机号/短信、第三方 OAuth、云端权限与实时多端同步；手机号与第三方登录本版只保留接口与流程设计，没有真实短信/OAuth。
+- 热点 P0 只做手动粘贴：不请求任何外部源；内置公开源与自定义 RSS/JSON 留到 P1，不支持带 token 的私有源。
 - 单账本、单币种（人民币，金额以「分」为整数存储）；不做多币种换算。
 - 没有数据导入（导出是单向的）；跨机靠加密文件同步，不支持直接复制 `secret.bin`。
 - 没有系统通知、托盘常驻；提醒只出现在应用内「收件箱」。
@@ -309,7 +333,7 @@ growth-app-desktop\
     auth\                KDF、账号仓储、会话状态机、AuthProvider
     data\                SQLite、字段加密、DPAPI 密钥迁移、仓储、服务、导出
     sync\                同步包、逐表合并、冲突、本地/WebDAV/S3 目标、同步服务
-    ui\                  主题、通用控件、登录/锁屏/改密/同步对话框、主窗口与七个页面
+    ui\                  主题、通用控件、登录/锁屏/改密/同步/灵感对话框、快捷键注册表、主窗口与七个页面
   tests\                 单元测试（计时、规则、提醒、周报、加密、闭环、登录、同步）
 ```
 

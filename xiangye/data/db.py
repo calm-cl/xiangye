@@ -79,5 +79,10 @@ def open_database(path: Path, cipher=None) -> Database:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = Database(str(path), cipher=cipher)
-    db.migrate()
+    try:
+        db.migrate()
+    except Exception:
+        # 迁移失败只关闭连接，不删除、不重建原库。
+        db.close()
+        raise
     return db

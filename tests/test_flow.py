@@ -156,8 +156,11 @@ class FlowTest(unittest.TestCase):
     def test_export_bundle_has_all_files_and_opens(self):
         quick_entry(self.db, 1850, self.now, TZ, category_id="c-food", category_name="餐饮")
         bundle = build_export_bundle(self.db, self.now)
-        self.assertEqual(len(bundle["files"]), 12)
+        self.assertEqual(len(bundle["files"]), 14)
         self.assertIn("transactions.csv", bundle["files"])
+        self.assertIn("inspirations_saved.csv", bundle["files"])
+        self.assertIn("inspiration_tasks.csv", bundle["files"])
+        self.assertNotIn("inspiration_item.csv", bundle["files"])
         self.assertIn("full.json", bundle["files"])
 
         payload = json.loads(bundle["files"]["full.json"])
@@ -165,7 +168,7 @@ class FlowTest(unittest.TestCase):
         self.assertIn("18.50", bundle["files"]["transactions.csv"])
 
         with zipfile.ZipFile(io.BytesIO(bundle["zip_bytes"])) as archive:
-            self.assertEqual(len(archive.namelist()), 12)
+            self.assertEqual(len(archive.namelist()), 14)
             content = archive.read("transactions.csv").decode("utf-8-sig")
             self.assertIn("18.50", content)
 

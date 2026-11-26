@@ -12,6 +12,7 @@ from ...data.services.seed import PRESETS, seed_preset_template
 from ...sync.merge import conflict_count
 from ...sync.package import SyncError
 from ..auth import ChangePasswordDialog
+from ..shortcuts import tooltip
 from ..sync import SyncDialog
 from ..theme import COLORS
 from ..widgets import Card, DangerButton, GhostButton, H2, Muted, Page, PrimaryButton, Row, Tiny
@@ -78,6 +79,7 @@ class SettingsPage(Page):
         self.export_hint = Tiny("")
         export_row.add(self.export_hint, 1)
         export = PrimaryButton("导出到文件…")
+        export.setToolTip(tooltip("导出数据", "Ctrl+E"))
         export.clicked.connect(self._export)
         export_row.add(export)
         export_card.body.addWidget(export_row)
@@ -114,6 +116,7 @@ class SettingsPage(Page):
         self.change_button = GhostButton("修改密码…")
         self.change_button.clicked.connect(self._change_password)
         self.lock_button = GhostButton("立即锁定")
+        self.lock_button.setToolTip(tooltip("立即锁定", "Ctrl+L"))
         self.lock_button.clicked.connect(lambda: self.win.lock("manual"))
         self.signout_button = GhostButton("退出登录")
         self.signout_button.clicked.connect(self.win.sign_out)

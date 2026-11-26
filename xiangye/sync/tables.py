@@ -91,6 +91,22 @@ SPECS: Dict[str, TableSpec] = {
         ),
         {"title": "text", "body": "text"},
     ),
+    "inspiration_saved": TableSpec(
+        "inspiration_saved",
+        (
+            "id", "item_id", "title", "url", "source_name", "note", "tag_ids",
+            "created_at", "updated_at", "deleted_at",
+        ),
+        {"note": "text"},
+    ),
+    "inspiration_task": TableSpec(
+        "inspiration_task",
+        (
+            "id", "saved_id", "item_id", "title", "local_date", "habit_id",
+            "template_id", "state", "note", "created_at", "updated_at", "deleted_at",
+        ),
+        {"note": "text"},
+    ),
     "tag": TableSpec(
         "tag",
         ("id", "name", "kind", "builtin", "created_at"),

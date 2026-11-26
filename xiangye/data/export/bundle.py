@@ -167,6 +167,42 @@ def build_export_bundle(db: Database, now_ms: int, app_version: str = "0.1.0") -
         }
         for t in list_templates(db)
     ]
+    saved_inspirations = [
+        {
+            "id": row["id"],
+            "item_id": row["item_id"],
+            "title": row["title"],
+            "url": row["url"],
+            "source_name": row["source_name"],
+            "note": cipher.decrypt_text("inspiration_saved", "note", row["note"]),
+            "tag_ids": row["tag_ids"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "deleted_at": row["deleted_at"],
+        }
+        for row in db.all(
+            "SELECT * FROM inspiration_saved WHERE deleted_at IS NULL ORDER BY created_at DESC"
+        )
+    ]
+    inspiration_tasks = [
+        {
+            "id": row["id"],
+            "saved_id": row["saved_id"],
+            "item_id": row["item_id"],
+            "title": row["title"],
+            "local_date": row["local_date"],
+            "habit_id": row["habit_id"],
+            "template_id": row["template_id"],
+            "state": row["state"],
+            "note": cipher.decrypt_text("inspiration_task", "note", row["note"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "deleted_at": row["deleted_at"],
+        }
+        for row in db.all(
+            "SELECT * FROM inspiration_task WHERE deleted_at IS NULL ORDER BY created_at"
+        )
+    ]
 
     transactions_csv = to_csv(
         [
@@ -375,6 +411,50 @@ def build_export_bundle(db: Database, now_ms: int, app_version: str = "0.1.0") -
                 ],
             )
         ),
+        "inspirations_saved.csv": with_bom(
+            generic_csv(
+                ["id", "title", "url", "source_name", "note", "tag_ids", "created_at"],
+                [
+                    [
+                        s["id"],
+                        s["title"],
+                        s["url"],
+                        s["source_name"],
+                        s["note"],
+                        s["tag_ids"],
+                        s["created_at"],
+                    ]
+                    for s in saved_inspirations
+                ],
+            )
+        ),
+        "inspiration_tasks.csv": with_bom(
+            generic_csv(
+                [
+                    "id",
+                    "title",
+                    "local_date",
+                    "habit_id",
+                    "template_id",
+                    "state",
+                    "note",
+                    "created_at",
+                ],
+                [
+                    [
+                        t["id"],
+                        t["title"],
+                        t["local_date"],
+                        t["habit_id"],
+                        t["template_id"],
+                        t["state"],
+                        t["note"],
+                        t["created_at"],
+                    ]
+                    for t in inspiration_tasks
+                ],
+            )
+        ),
     }
 
     counts = {
@@ -388,6 +468,8 @@ def build_export_bundle(db: Database, now_ms: int, app_version: str = "0.1.0") -
         "reminders": len(reminders),
         "habits": len(habits),
         "templates": len(templates),
+        "inspirations_saved": len(saved_inspirations),
+        "inspiration_tasks": len(inspiration_tasks),
     }
 
     files["meta.json"] = json.dumps(
@@ -417,6 +499,8 @@ def build_export_bundle(db: Database, now_ms: int, app_version: str = "0.1.0") -
             "reminders": reminders,
             "habits": habits,
             "templates": templates,
+            "inspirations_saved": saved_inspirations,
+            "inspiration_tasks": inspiration_tasks,
         },
         ensure_ascii=False,
         indent=2,

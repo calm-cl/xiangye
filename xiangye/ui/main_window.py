@@ -39,6 +39,7 @@ from .pages.report import ReportPage
 from .pages.rules import RulesPage
 from .pages.settings import SettingsPage
 from .pages.today import TodayPage
+from .shortcuts import ShortcutHelpDialog
 from .theme import COLORS
 from .widgets import GhostButton, Muted, Tiny
 
@@ -150,7 +151,7 @@ class MainWindow(QMainWindow):
         self.balance_label = QLabel("时间资产 —")
         self.balance_label.setStyleSheet(f"color: {COLORS['accent']}; font-size: 12px;")
         box.addWidget(self.balance_label)
-        box.addWidget(Tiny("Ctrl+N 记一笔 · F5 刷新"))
+        box.addWidget(Tiny("Ctrl+N 记一笔 · F1 快捷键"))
         return sidebar
 
     def _install_shortcuts(self) -> None:
@@ -158,6 +159,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F5"), self, activated=self.refresh_all)
         QShortcut(QKeySequence("Ctrl+E"), self, activated=self._export_guarded)
         QShortcut(QKeySequence("Ctrl+L"), self, activated=lambda: self.lock("manual"))
+        QShortcut(QKeySequence("F1"), self, activated=self.show_shortcuts)
         for index in range(len(NAV_ITEMS)):
             QShortcut(
                 QKeySequence(f"Ctrl+{index + 1}"),
@@ -191,6 +193,11 @@ class MainWindow(QMainWindow):
             return True
         self._show_lock()
         return False
+
+    def show_shortcuts(self) -> None:
+        if not self.ensure_unlocked():
+            return
+        ShortcutHelpDialog(self).exec_()
 
     def lock(self, reason: str = "manual") -> None:
         if self.lock_panel is None:

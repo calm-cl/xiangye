@@ -202,3 +202,86 @@ CREATE TABLE IF NOT EXISTS sync_conflict (
   created_at     INTEGER NOT NULL,
   PRIMARY KEY (table_name, record_id)
 );
+
+-- 热点源（schema v4）：P0 只有手动粘贴，内置源 P1 再落库。
+CREATE TABLE IF NOT EXISTS inspiration_source (
+  id            TEXT PRIMARY KEY,
+  tier          INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  url           TEXT,                     -- [enc] 自定义源地址
+  builtin       INTEGER NOT NULL DEFAULT 0,
+  enabled       INTEGER NOT NULL DEFAULT 1,
+  sort_order    INTEGER NOT NULL DEFAULT 0,
+  options_json  TEXT NOT NULL DEFAULT '{}',
+  last_ok_at    INTEGER,
+  last_error    TEXT,
+  last_error_at INTEGER,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  deleted_at    INTEGER
+);
+
+-- 抓取批次（仅本机，不参与同步/导出）
+CREATE TABLE IF NOT EXISTS inspiration_batch (
+  id          TEXT PRIMARY KEY,
+  source_id   TEXT,
+  tier        INTEGER NOT NULL,
+  started_at  INTEGER NOT NULL,
+  finished_at INTEGER,
+  status      TEXT NOT NULL,
+  item_count  INTEGER NOT NULL DEFAULT 0,
+  error_code  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_batch_source ON inspiration_batch(source_id, finished_at);
+
+-- 热点缓存条目（仅本机，不参与同步/导出）：只存标题/链接/来源/排名/时间
+CREATE TABLE IF NOT EXISTS inspiration_item (
+  id          TEXT PRIMARY KEY,
+  batch_id    TEXT NOT NULL,
+  source_id   TEXT,
+  source_name TEXT NOT NULL,
+  tier        INTEGER NOT NULL,
+  title       TEXT NOT NULL,
+  url         TEXT NOT NULL,
+  rank        INTEGER NOT NULL,
+  fetched_at  INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_item_batch_url
+  ON inspiration_item(batch_id, url) WHERE url <> '';
+CREATE INDEX IF NOT EXISTS idx_item_fetched ON inspiration_item(fetched_at);
+
+-- 已存灵感（参与同步）：快照字段保证缓存清理后仍可读
+CREATE TABLE IF NOT EXISTS inspiration_saved (
+  id          TEXT PRIMARY KEY,
+  item_id     TEXT,
+  title       TEXT NOT NULL,
+  url         TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  note        TEXT,                       -- [enc]
+  tag_ids     TEXT NOT NULL DEFAULT '[]',
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  deleted_at  INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_saved_url
+  ON inspiration_saved(url) WHERE deleted_at IS NULL AND url <> '';
+
+-- 今天做一件（参与同步）
+CREATE TABLE IF NOT EXISTS inspiration_task (
+  id          TEXT PRIMARY KEY,
+  saved_id    TEXT,
+  item_id     TEXT,
+  title       TEXT NOT NULL,
+  local_date  TEXT NOT NULL,
+  habit_id    TEXT,
+  template_id TEXT,
+  state       TEXT NOT NULL DEFAULT 'pending',
+  note        TEXT,                       -- [enc]
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  deleted_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_task_date_state ON inspiration_task(local_date, state);
+CREATE INDEX IF NOT EXISTS idx_task_habit ON inspiration_task(habit_id);

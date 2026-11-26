@@ -22,6 +22,103 @@ if str(ROOT) not in sys.path:
 SELFTEST_USER = "selftest"
 SELFTEST_PASSWORD = "selftest-passphrase"
 SELFTEST_SYNC_PASS = "selftest-sync-passphrase"
+SELFTEST_IDEAS = [
+    ("把「少即是多」落到本周的专注安排", "https://example.com/focus"),
+    ("一篇讲时间账本的文章", "https://example.com/time"),
+    ("远程办公的边界感", ""),
+    ("如何给习惯做减法", "https://example.com/habit"),
+    ("读完这篇再决定要不要换工具", "https://example.com/tools"),
+]
+
+
+def run_inspiration_selftest(app, window, shots_dir: Path, report: dict) -> None:
+    """真实渲染：折叠卡、展开、手动粘贴、今天做一件、灵感库、F1。"""
+    from xiangye.data.repositories.inspiration import (
+        find_saved_by_url,
+        list_tasks,
+    )
+    from xiangye.ui.inspiration import (
+        InspirationLibraryDialog,
+        InspirationTaskDialog,
+        ManualPasteDialog,
+    )
+    from xiangye.ui.shortcuts import ShortcutHelpDialog
+
+    page = window.pages["今日"]
+    page.reload()
+    window.navigate(0)
+    app.processEvents()
+    shot = shots_dir / "insp-1-today-collapsed.png"
+    window.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    report["inspiration_card"] = page.insp_list.count() == 3
+
+    page._toggle_inspiration()
+    app.processEvents()
+    shot = shots_dir / "insp-2-today-expanded.png"
+    window.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    report["inspiration_expanded"] = page.insp_list.count() == len(SELFTEST_IDEAS)
+
+    dialog = ManualPasteDialog(window.db, window.now_ms, window)
+    dialog.show()
+    dialog.text.setPlainText("selftest 新条目 | https://example.com/new")
+    app.processEvents()
+    shot = shots_dir / "insp-3-paste.png"
+    dialog.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    dialog.close()
+
+    page._save_item(0)
+    saved = find_saved_by_url(window.db, SELFTEST_IDEAS[0][1])
+    report["inspiration_saved"] = saved is not None
+
+    task_dialog = InspirationTaskDialog(
+        window.db,
+        SELFTEST_IDEAS[0][0],
+        page._today(),
+        window.now_ms,
+        saved_id=saved.id if saved else None,
+        parent=window,
+    )
+    task_dialog.show()
+    app.processEvents()
+    shot = shots_dir / "insp-4-task-dialog.png"
+    task_dialog.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    task_dialog._submit()
+    task = task_dialog.task
+    task_dialog.close()
+    report["inspiration_task"] = bool(
+        task is not None and len(list_tasks(window.db, page._today())) >= 1
+    )
+
+    page.reload()
+    app.processEvents()
+    shot = shots_dir / "insp-5-today-with-task.png"
+    window.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    report["inspiration_tasks_visible"] = page.insp_tasks_box.count() >= 1
+
+    library = InspirationLibraryDialog(
+        window.db, page._today(), window.now_ms, window
+    )
+    library.show()
+    app.processEvents()
+    shot = shots_dir / "insp-6-library.png"
+    library.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    report["inspiration_library"] = library.list.count() >= 1
+    library.close()
+
+    shortcuts = ShortcutHelpDialog(window)
+    shortcuts.show()
+    app.processEvents()
+    shot = shots_dir / "insp-7-shortcuts.png"
+    shortcuts.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    report["shortcut_sheet"] = shortcuts.table.rowCount() >= 10
+    shortcuts.close()
 
 
 def parse_args():
@@ -215,7 +312,11 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
 
     def capture() -> None:
         try:
+            from xiangye.data.repositories.inspiration import cache_manual_items
+
             shots_dir.mkdir(parents=True, exist_ok=True)
+            cache_manual_items(window.db, SELFTEST_IDEAS, window.now_ms())
+            window.pages["今日"].reload()
             for index, name in enumerate(NAV_ITEMS):
                 window.navigate(index)
                 app.processEvents()
@@ -234,6 +335,7 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
             report["screenshots"].append(str(security_shot))
             report["window"] = [window.width(), window.height()]
 
+            run_inspiration_selftest(app, window, shots_dir, report)
             run_sync_selftest(app, window, shots_dir.parent, shots_dir, report)
 
             window.lock("manual")
@@ -258,6 +360,13 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
                 and report.get("sync_roundtrip")
                 and report.get("sync_wrong_pass_blocked")
                 and report.get("sync_conflicts_visible")
+                and report.get("inspiration_card")
+                and report.get("inspiration_expanded")
+                and report.get("inspiration_saved")
+                and report.get("inspiration_task")
+                and report.get("inspiration_tasks_visible")
+                and report.get("inspiration_library")
+                and report.get("shortcut_sheet")
             )
         except Exception:  # noqa: BLE001 - 自检需要把异常写进日志
             report["error"] = traceback.format_exc()
