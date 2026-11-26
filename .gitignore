@@ -21,6 +21,7 @@ work/
 *.db-wal
 *.db-shm
 secret.bin
+secret.bin.*
 selftest.json
 shots/
 

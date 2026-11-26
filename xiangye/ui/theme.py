@@ -156,6 +156,17 @@ QScrollArea {{ border: none; background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: #D9D7D0; border-radius: 4px; min-height: 30px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QProgressBar {{
+    background: {COLORS['wash_strong']};
+    border: none;
+    border-radius: 6px;
+    min-height: 16px;
+    max-height: 16px;
+    text-align: center;
+    font-size: 10px;
+    color: {COLORS['ink_secondary']};
+}}
+QProgressBar::chunk {{ background: {COLORS['accent']}; border-radius: 6px; }}
 QCheckBox {{ font-size: 13px; spacing: 8px; color: {COLORS['ink_secondary']}; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 4px; border: 1px solid #CFCDC5; background: #FFFFFF; }}
 QCheckBox::indicator:checked {{ background: {COLORS['accent']}; border-color: {COLORS['accent']}; }}

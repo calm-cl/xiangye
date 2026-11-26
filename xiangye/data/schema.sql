@@ -177,3 +177,28 @@ CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- 登录账号（schema v2）：只存盐、KDF 参数与包裹后的主密钥，不存口令。
+CREATE TABLE IF NOT EXISTS auth_account (
+  username     TEXT PRIMARY KEY,
+  provider     TEXT NOT NULL DEFAULT 'local_password',
+  kdf_algo     TEXT NOT NULL DEFAULT 'pbkdf2-sha256',
+  kdf_iter     INTEGER NOT NULL,
+  salt         TEXT NOT NULL,
+  wrapped_key  TEXT NOT NULL,
+  failed_count INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+
+-- 同步冲突（schema v3）：远端记录先落在这里等用户裁决，不覆盖本地。
+CREATE TABLE IF NOT EXISTS sync_conflict (
+  table_name     TEXT NOT NULL,
+  record_id      TEXT NOT NULL,
+  remote_json    TEXT NOT NULL,   -- [enc] 远端记录的明文 JSON，用本地主密钥加密
+  local_updated  INTEGER NOT NULL,
+  remote_updated INTEGER NOT NULL,
+  created_at     INTEGER NOT NULL,
+  PRIMARY KEY (table_name, record_id)
+);

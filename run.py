@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+SELFTEST_USER = "selftest"
+SELFTEST_PASSWORD = "selftest-passphrase"
+SELFTEST_SYNC_PASS = "selftest-sync-passphrase"
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="向野 · 本地成长记录")
@@ -96,12 +100,118 @@ def seed_demo(db, tz: int, now: int) -> None:
     _ = add_days(today, 0)
 
 
-def run_selftest(app, window, log_path: Path, shots_dir: Path) -> None:
+def run_auth_selftest(app, service, session, shots_dir: Path, report: dict):
+    """离屏渲染登录/设置密码/错误态，并程序化完成一次真实登录。"""
+    from xiangye.ui.auth import AuthPanel
+
+    shots_dir.mkdir(parents=True, exist_ok=True)
+
+    def shot(panel, name: str) -> None:
+        panel.resize(560, 620)
+        panel.show()
+        app.processEvents()
+        target = shots_dir / name
+        if not panel.grab().save(str(target)):
+            raise RuntimeError(f"截图失败：{target}")
+        report["screenshots"].append(str(target))
+
+    key = None
+    if service.state() == "setup":
+        panel = AuthPanel(service, session, mode="setup")
+        shot(panel, "auth-1-setup.png")
+        panel.username_edit.setText(SELFTEST_USER)
+        panel.password_edit.setText("123")
+        panel.confirm_edit.setText("123")
+        panel.submit()
+        app.processEvents()
+        shot(panel, "auth-2-setup-error.png")
+        panel.password_edit.setText(SELFTEST_PASSWORD)
+        panel.confirm_edit.setText(SELFTEST_PASSWORD)
+        panel.submit()
+        app.processEvents()
+        key = panel.last_key
+        panel.close()
+
+    panel = AuthPanel(service, session, mode="login")
+    shot(panel, "auth-3-login.png")
+    panel.username_edit.setText(SELFTEST_USER)
+    panel.password_edit.setText("wrong-password-for-selftest")
+    panel.submit()
+    app.processEvents()
+    shot(panel, "auth-4-wrong-password.png")
+    panel.password_edit.setText(SELFTEST_PASSWORD)
+    panel.submit()
+    app.processEvents()
+    key = panel.last_key or key
+    panel.close()
+    return key, SELFTEST_USER
+
+
+def run_sync_selftest(app, window, data_dir: Path, shots_dir: Path, report: dict) -> None:
+    """真实渲染同步设置与冲突裁决；同时验证一次上传与错误口令只提示。"""
+    from xiangye.sync import SyncConfig, SyncError
+    from xiangye.sync.package import read_package
+    from xiangye.ui.sync import SyncDialog
+
+    service = window.sync_service
+    if service is None:
+        report["sync"] = "disabled"
+        return
+    remote = Path(data_dir) / "sync-remote"
+    service.save_config(
+        SyncConfig(kind="local", path=str(remote)), SELFTEST_SYNC_PASS, remember=True
+    )
+
+    db = window.db
+    row = db.get("SELECT id FROM txn ORDER BY created_at LIMIT 1")
+    if row is not None:
+        remote_record = {"id": row["id"], "_note": "selftest 远端修改"}
+        token = db.cipher.encrypt_text(
+            "sync_conflict", "remote_json", json.dumps(remote_record, ensure_ascii=False)
+        )
+        db.run(
+            "INSERT OR REPLACE INTO sync_conflict (table_name, record_id, remote_json, "
+            "local_updated, remote_updated, created_at) VALUES (?,?,?,?,?,?)",
+            ["txn", row["id"], token, window.now_ms() - 60_000, window.now_ms(), window.now_ms()],
+        )
+
+    dialog = SyncDialog(service, window)
+    dialog.resize(680, 860)
+    dialog.show()
+    app.processEvents()
+    target = shots_dir / "sync-1-settings.png"
+    dialog.grab().save(str(target))
+    report["screenshots"].append(str(target))
+    report["sync_conflicts_visible"] = dialog.table.rowCount() >= 1
+
+    dialog.pass_edit.setText(SELFTEST_SYNC_PASS)
+    dialog._start_sync()
+    app.processEvents()
+    target = shots_dir / "sync-2-done.png"
+    dialog.grab().save(str(target))
+    report["screenshots"].append(str(target))
+
+    package_path = remote / "xiangye-sync.bin"
+    report["sync_uploaded"] = package_path.exists()
+    if report["sync_uploaded"]:
+        package = read_package(package_path.read_bytes(), SELFTEST_SYNC_PASS)
+        report["sync_roundtrip"] = bool(package.tables.get("txn"))
+    before = package_path.read_bytes() if report["sync_uploaded"] else b""
+    try:
+        service.sync(passphrase="wrong-selftest-sync-pass")
+        report["sync_wrong_pass_blocked"] = False
+    except SyncError as exc:
+        report["sync_wrong_pass_blocked"] = bool(
+            exc.code == "wrong_passphrase"
+            and (package_path.read_bytes() if package_path.exists() else b"") == before
+        )
+    dialog.close()
+
+
+def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> None:
     from PyQt5.QtCore import QTimer
 
     from xiangye.ui.main_window import NAV_ITEMS
-
-    report = {"ok": False, "pages": [], "screenshots": []}
 
     def capture() -> None:
         try:
@@ -114,8 +224,41 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path) -> None:
                     raise RuntimeError(f"截图失败：{target}")
                 report["pages"].append(name)
                 report["screenshots"].append(str(target))
+            settings_page = window.pages["设置"]
+            settings_page.verticalScrollBar().setValue(
+                settings_page.verticalScrollBar().maximum()
+            )
+            app.processEvents()
+            security_shot = shots_dir / "7b-设置-安全.png"
+            window.grab().save(str(security_shot))
+            report["screenshots"].append(str(security_shot))
             report["window"] = [window.width(), window.height()]
-            report["ok"] = True
+
+            run_sync_selftest(app, window, shots_dir.parent, shots_dir, report)
+
+            window.lock("manual")
+            app.processEvents()
+            locked_shot = shots_dir / "auth-5-locked-window.png"
+            window.grab().save(str(locked_shot))
+            report["screenshots"].append(str(locked_shot))
+            report["locked_guard"] = bool(not window.ensure_unlocked())
+            report["locked_cipher_dropped"] = window.db.cipher is None
+
+            panel = window.lock_panel
+            panel.username_edit.setText(SELFTEST_USER)
+            panel.password_edit.setText(SELFTEST_PASSWORD)
+            panel.submit()
+            app.processEvents()
+            report["unlock_ok"] = bool(window.ensure_unlocked() and window.db.cipher is not None)
+            report["ok"] = bool(
+                report["locked_guard"]
+                and report["locked_cipher_dropped"]
+                and report["unlock_ok"]
+                and report.get("sync_uploaded")
+                and report.get("sync_roundtrip")
+                and report.get("sync_wrong_pass_blocked")
+                and report.get("sync_conflicts_visible")
+            )
         except Exception:  # noqa: BLE001 - 自检需要把异常写进日志
             report["error"] = traceback.format_exc()
         finally:
@@ -168,13 +311,15 @@ def main() -> int:
     if args.selftest:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-    from PyQt5.QtWidgets import QApplication, QMessageBox
+    from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox
 
     from xiangye import __version__
+    from xiangye.auth.service import AuthService
+    from xiangye.auth.session import AuthSession
     from xiangye.core.dates import local_date_of
     from xiangye.data.crypto import FieldCipher
     from xiangye.data.db import open_database
-    from xiangye.data.keyring import DpapiKeyProvider, KeyUnavailableError
+    from xiangye.data.keyring import DpapiKeyProvider
     from xiangye.data.services.boot import load_settings, recover_on_launch
     from xiangye.data.services.inbox import sweep_inbox
     from xiangye.ui.main_window import MainWindow
@@ -189,13 +334,14 @@ def main() -> int:
     apply_theme(app)
 
     log_path = data_dir / "selftest.json"
+    report = {"ok": False, "pages": [], "screenshots": []}
 
     def fail(title: str, message: str) -> int:
         if args.selftest:
+            report["error"] = message
             try:
                 log_path.write_text(
-                    json.dumps({"ok": False, "error": message}, ensure_ascii=False, indent=2),
-                    encoding="utf-8",
+                    json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
                 )
             except OSError:
                 pass
@@ -203,25 +349,41 @@ def main() -> int:
             QMessageBox.critical(None, title, message)
         return 2
 
+    # 先开库（不带字段密钥），读出账号记录；解锁后再设置 cipher。
     try:
-        key = DpapiKeyProvider(data_dir).get_key()
-    except KeyUnavailableError as exc:
-        return fail(
-            "无法打开数据",
-            f"无法读取数据库密钥（{exc.code}）。\n"
-            "为避免覆盖数据，程序不会重建空库。\n"
-            f"数据目录：{data_dir}\n详情：{exc.detail}",
-        )
-
-    try:
-        db = open_database(data_dir / "xiangye.db", FieldCipher(key))
+        db = open_database(data_dir / "xiangye.db", None)
     except Exception as exc:  # noqa: BLE001 - 打不开库要给出可读原因，而不是崩溃弹窗
         return fail(
             "无法打开数据",
             f"无法打开数据库。\n数据目录：{data_dir}\n详情：{exc}",
         )
-    settings = load_settings(db)
+
+    service = AuthService(data_dir, db, DpapiKeyProvider(data_dir))
+    session = AuthSession()
+    if service.state() == "setup":
+        session.require_setup()
+    else:
+        session.signed_out(service.default_username())
+
+    if args.selftest:
+        key, username = run_auth_selftest(app, service, session, data_dir / "shots", report)
+    else:
+        from xiangye.ui.auth import AuthDialog
+
+        dialog = AuthDialog(service, session)
+        if dialog.exec_() != QDialog.Accepted:
+            db.close()
+            return 0
+        key, username = dialog.key, dialog.username
+
+    if not key:
+        return fail("无法登录", "登录未完成，程序不会打开数据。")
+
+    db.cipher = FieldCipher(key)
     now = int(time.time() * 1000)
+    session.activate(key, username, now)
+
+    settings = load_settings(db)
     recover_on_launch(db, now)
     today = local_date_of(now, settings.tz_offset_minutes)
     sweep_inbox(
@@ -235,7 +397,14 @@ def main() -> int:
     if args.selftest:
         seed_demo(db, settings.tz_offset_minutes, now)
 
-    window = MainWindow(db, settings, data_dir, __version__)
+    window = MainWindow(
+        db,
+        settings,
+        data_dir,
+        __version__,
+        auth_service=service,
+        auth_session=session,
+    )
     window.show()
 
     if not args.selftest:
@@ -245,7 +414,7 @@ def main() -> int:
             window.status(f"当前账户不可写用户数据目录，数据保存在：{data_dir}")
 
     if args.selftest:
-        run_selftest(app, window, log_path, data_dir / "shots")
+        run_selftest(app, window, log_path, data_dir / "shots", report)
     return app.exec_()
 
 
