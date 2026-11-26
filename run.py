@@ -41,7 +41,9 @@ def run_inspiration_selftest(app, window, shots_dir: Path, report: dict) -> None
         InspirationLibraryDialog,
         InspirationTaskDialog,
         ManualPasteDialog,
+        SourceSettingsDialog,
     )
+    from xiangye.inspiration import FetchReport, SourceResult
     from xiangye.ui.shortcuts import ShortcutHelpDialog
 
     page = window.pages["今日"]
@@ -119,6 +121,31 @@ def run_inspiration_selftest(app, window, shots_dir: Path, report: dict) -> None
     report["screenshots"].append(str(shot))
     report["shortcut_sheet"] = shortcuts.table.rowCount() >= 10
     shortcuts.close()
+
+    sources = SourceSettingsDialog(window.db, window.now_ms, window)
+    sources.show()
+    app.processEvents()
+    shot = shots_dir / "insp-8-sources.png"
+    sources.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    report["source_settings"] = len(sources._boxes) == 4 and sum(
+        1 for _source_id, box in sources._boxes if box.isChecked()
+    ) == 2
+    sources.close()
+
+    before = page.insp_list.count()
+    page._on_fetch_done(
+        FetchReport([SourceResult("v2ex-hot", "V2EX 热门", [], "timeout")])
+    )
+    app.processEvents()
+    shot = shots_dir / "insp-9-offline.png"
+    window.grab().save(str(shot))
+    report["screenshots"].append(str(shot))
+    report["degrade_keeps_cache"] = (
+        page.insp_list.count() == before
+        and page.insp_status.text().startswith("离线")
+    )
+    page.reload()
 
 
 def parse_args():
@@ -367,6 +394,8 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
                 and report.get("inspiration_tasks_visible")
                 and report.get("inspiration_library")
                 and report.get("shortcut_sheet")
+                and report.get("source_settings")
+                and report.get("degrade_keeps_cache")
             )
         except Exception:  # noqa: BLE001 - 自检需要把异常写进日志
             report["error"] = traceback.format_exc()

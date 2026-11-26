@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>少数派</title>
+    <link>https://sspai.com</link>
+    <description>示例订阅源</description>
+    <item>
+      <title>把通知关掉之后，我的注意力回来了</title>
+      <link>https://sspai.com/post/90001</link>
+      <pubDate>Tue, 25 Nov 2026 09:00:00 +0800</pubDate>
+      <description>示例摘要，不应被读取。</description>
+    </item>
+    <item>
+      <title><![CDATA[一张纸管理一周：轻量复盘模板]]></title>
+      <link>https://sspai.com/post/90002</link>
+      <pubDate>Tue, 25 Nov 2026 10:00:00 +0800</pubDate>
+    </item>
+    <item>
+      <title>没有链接的条目应被跳过</title>
+      <pubDate>Tue, 25 Nov 2026 11:00:00 +0800</pubDate>
+    </item>
+  </channel>
+</rss>

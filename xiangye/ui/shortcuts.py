@@ -38,7 +38,7 @@ SHORTCUTS: Tuple[Shortcut, ...] = (
     Shortcut("Ctrl+L", "立即锁定", "主窗口", "全局", True),
     Shortcut("F5", "刷新全部页面", "主窗口", "全局", True),
     Shortcut("F1", "查看快捷键清单", "主窗口", "全局"),
-    Shortcut("Ctrl+R", "刷新灵感卡（本地缓存）", "今日", "灵感"),
+    Shortcut("Ctrl+R", "刷新热点（后台抓取）", "今日", "灵感"),
     Shortcut("Ctrl+Shift+V", "手动粘贴热点", "今日", "灵感"),
     Shortcut("Alt+S", "存为灵感", "今日 · 灵感卡", "灵感"),
     Shortcut("Alt+T", "今天做一件", "今日 · 灵感卡", "灵感"),

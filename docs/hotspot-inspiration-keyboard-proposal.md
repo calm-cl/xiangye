@@ -1,8 +1,9 @@
 # 热点聚合 · 每日灵感 · 键盘效率 · 交互与数据结构提案
 
-> 状态：**已确认；P0（本地闭环）已实现，P1 未开始**。本文描述交互、数据与实现分期。
+> 状态：**已确认；P0 与 P1 已实现，P2 未开始**。本文描述交互、数据与实现分期。
 > 现有约束：七个页面、本地优先、无后端账号；同步为可选的加密整包。
 > 确认结果：灵感卡放统计下方；灵感库用抽屉；P0 只做手动粘贴、不接内置源；不支持带 token 的私有源；`inspiration_saved` / `inspiration_task` 随加密同步与软删墓碑，缓存表不参与同步与导出。
+> P1 落地：内置源全部为官方 API 或站点 RSS（无 HTML 爬取）；默认开启少数派与 Solidot，V2EX 与 Hacker News 可选；后台线程抓取、主线程写库；失败静默沿用缓存。
 
 ## 0. 结论摘要
 
@@ -372,6 +373,7 @@ CREATE INDEX IF NOT EXISTS idx_task_habit ON inspiration_task(habit_id);
 
 ### P1 · 内置源与降级
 
+- 实际内置：少数派 RSS（默认）、Solidot RSS（默认）、V2EX 热门官方 API、Hacker News 官方 Firebase API；全部无 HTML 解析。
 - 内置公开源适配（JSON / RSS，`xml.etree` + `requests`，不新增依赖）。
 - 后台抓取、超时/重试/上限、批次与缓存淘汰、离线态。
 - 设置页源列表与刷新间隔。

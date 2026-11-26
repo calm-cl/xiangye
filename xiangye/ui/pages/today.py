@@ -2,7 +2,7 @@
 
 import time
 
-from PyQt5.QtCore import QUrl, Qt
+from PyQt5.QtCore import QThreadPool, QUrl, Qt
 from PyQt5.QtGui import QDesktopServices, QKeySequence
 from PyQt5.QtWidgets import (
     QAbstractItemView,
@@ -20,6 +20,7 @@ from ...core.dates import add_days, local_date_of, local_date_start_ms, week_sta
 from ...core.money import format_cents, format_duration, format_hours
 from ...data.repositories.habits import find_checkin, list_habits, list_savings_goals
 from ...data.repositories.inspiration import (
+    cache_fetched_items,
     cache_summary,
     find_saved_by_url,
     list_cached_items,
@@ -30,8 +31,20 @@ from ...data.repositories.inspiration import (
 from ...data.repositories.ledger import list_recent_txns, list_rules, list_txns, savings_total, time_asset_balance
 from ...data.repositories.sessions import list_sessions
 from ...data.services.entry import checkin_habit
+from ...inspiration.sources import (
+    enabled_sources,
+    ensure_builtin_sources,
+    load_interval,
+    record_source_result,
+)
 from ..dialogs import NewHabitDialog
-from ..inspiration import InspirationLibraryDialog, InspirationTaskDialog, ManualPasteDialog
+from ..inspiration import (
+    InspirationLibraryDialog,
+    InspirationTaskDialog,
+    ManualPasteDialog,
+    SourceSettingsDialog,
+)
+from ..inspiration_worker import FetchWorker
 from ..shortcuts import tooltip
 from ..theme import COLORS
 from ..widgets import Card, GhostButton, H2, H3, Muted, Page, PrimaryButton, Progress, Row, Stat, Tiny, clear_layout
@@ -54,6 +67,9 @@ class TodayPage(Page):
         self._insp_expanded = False
         self._items = []
         self._focus_task_id = None
+        self._fetch_inflight = False
+        self._last_attempt_ms = 0
+        self._worker = None
 
         self.insp_card = Card()
         insp_header = Row()
@@ -61,6 +77,9 @@ class TodayPage(Page):
         insp_header.add(1)
         self.insp_status = Tiny("")
         insp_header.add(self.insp_status)
+        self.insp_sources = GhostButton("源设置")
+        self.insp_sources.clicked.connect(self._open_source_settings)
+        insp_header.add(self.insp_sources)
         self.insp_paste = GhostButton("手动粘贴")
         self.insp_paste.setToolTip(tooltip("手动粘贴", "Ctrl+Shift+V"))
         self.insp_paste.clicked.connect(self._open_paste)
@@ -93,6 +112,8 @@ class TodayPage(Page):
         self.insp_tasks_box.setSpacing(4)
         self.insp_card.body.addLayout(self.insp_tasks_box)
         self.add(self.insp_card)
+
+        ensure_builtin_sources(self.win.db, self.win.now_ms())
 
         for key, slot in (
             ("Ctrl+R", self._refresh_local),
@@ -266,11 +287,12 @@ class TodayPage(Page):
         limit = 10 if self._insp_expanded else 3
         self._items = list_cached_items(db, limit)
         summary = cache_summary(db)
-        if summary:
-            stamp = time.strftime("%H:%M", time.localtime(summary["last_at"] / 1000))
-            self.insp_status.setText(f"本地缓存 · {stamp} · {summary['count']} 条")
-        else:
-            self.insp_status.setText("")
+        if not self._fetch_inflight:
+            if summary:
+                stamp = time.strftime("%H:%M", time.localtime(summary["last_at"] / 1000))
+                self.insp_status.setText(f"本地缓存 · {stamp} · {summary['count']} 条")
+            else:
+                self.insp_status.setText("")
         self.insp_toggle.setText("收起" if self._insp_expanded else "展开")
         self.insp_toggle.setVisible(
             bool(summary and (summary["count"] > 3 or self._insp_expanded))
@@ -290,8 +312,9 @@ class TodayPage(Page):
         else:
             self.insp_list.setFixedHeight(0)
         self.insp_empty.setVisible(not self._items)
-        self.insp_empty.setText("还没有热点。点「手动粘贴」加一条。")
+        self.insp_empty.setText("还没有热点。点「源设置」启用内置源，或手动粘贴一条。")
         self._reload_insp_tasks(today)
+        self._maybe_auto_refresh(summary)
 
     def _inspiration_row(self, index: int, cached) -> QWidget:
         widget = QWidget()
@@ -419,8 +442,83 @@ class TodayPage(Page):
             self._open_item(index)
 
     def _refresh_local(self) -> None:
+        if self._fetch_inflight:
+            return
+        self._last_attempt_ms = 0
+        self._start_fetch()
+
+    def _maybe_auto_refresh(self, summary) -> None:
+        if self._fetch_inflight or not self.isVisible():
+            return
+        minutes = load_interval(self.win.db)
+        if minutes <= 0:
+            return
+        now = self.win.now_ms()
+        if summary and now - summary["last_at"] < minutes * 60_000:
+            return
+        if now - self._last_attempt_ms < 5 * 60_000:
+            return
+        self._start_fetch()
+
+    def _start_fetch(self) -> None:
+        sources = enabled_sources(self.win.db)
+        if not sources:
+            self.insp_status.setText("未启用热点源")
+            return
+        self._fetch_inflight = True
+        self._last_attempt_ms = self.win.now_ms()
+        self.insp_status.setText("正在获取…")
+        worker = FetchWorker(sources)
+        worker.signals.done.connect(self._on_fetch_done)
+        worker.signals.failed.connect(self._on_fetch_failed)
+        self._worker = worker
+        QThreadPool.globalInstance().start(worker)
+
+    def _on_fetch_done(self, report) -> None:
+        self._fetch_inflight = False
+        now = self.win.now_ms()
+        for source_id, code in report.errors:
+            record_source_result(self.win.db, source_id, code, now)
+        for result in report.results:
+            if not result.error_code:
+                record_source_result(self.win.db, result.source_id, None, now)
+
+        if report.items:
+            written = cache_fetched_items(self.win.db, report.items, now)
+            self._reload_inspiration(self._today())
+            self.insp_status.setText(
+                f"已更新 · {time.strftime('%H:%M')} · {written} 条"
+            )
+            return
+
         self._reload_inspiration(self._today())
-        self.win.status("已刷新本地灵感缓存。")
+        summary = cache_summary(self.win.db)
+        if summary:
+            stamp = time.strftime("%H:%M", time.localtime(summary["last_at"] / 1000))
+            self.insp_status.setText(f"离线 · 显示 {stamp} 缓存")
+        elif report.errors:
+            self.insp_status.setText("暂时取不到热点")
+        else:
+            self.insp_status.setText("暂时没有新内容")
+
+    def _on_fetch_failed(self, _code: str) -> None:
+        self._fetch_inflight = False
+        self._reload_inspiration(self._today())
+        summary = cache_summary(self.win.db)
+        if summary:
+            stamp = time.strftime("%H:%M", time.localtime(summary["last_at"] / 1000))
+            self.insp_status.setText(f"离线 · 显示 {stamp} 缓存")
+        else:
+            self.insp_status.setText("暂时取不到热点")
+
+    def _open_source_settings(self) -> None:
+        dialog = SourceSettingsDialog(self.win.db, self.win.now_ms, self)
+        dialog.saved.connect(self._on_sources_saved)
+        dialog.exec_()
+
+    def _on_sources_saved(self) -> None:
+        self._last_attempt_ms = 0
+        self._reload_inspiration(self._today())
 
     def _toggle_inspiration(self) -> None:
         self._insp_expanded = not self._insp_expanded

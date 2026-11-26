@@ -8,6 +8,7 @@ from PyQt5.QtCore import QUrl, Qt, pyqtSignal
 from PyQt5.QtGui import QDesktopServices, QKeySequence
 from PyQt5.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QLabel,
@@ -28,6 +29,13 @@ from ..data.repositories.inspiration import (
     cache_manual_items,
     create_task,
     list_saved,
+)
+from ..inspiration.builtin import source_by_id
+from ..inspiration.sources import (
+    list_source_configs,
+    load_interval,
+    save_interval,
+    set_source_enabled,
 )
 from .ime import install_line_submit, install_multiline_submit
 from .shortcuts import tooltip
@@ -342,3 +350,73 @@ class InspirationLibraryDialog(QDialog):
         if dialog.exec_() and dialog.task is not None:
             self.status.setText(f"已加入今天：{dialog.task.title}")
             self.changed.emit()
+
+
+class SourceSettingsDialog(QDialog):
+    """内置源开关与自动刷新间隔；只改本地配置，不在这里发请求。"""
+
+    saved = pyqtSignal()
+
+    def __init__(self, db: Database, now_fn, parent=None):
+        super().__init__(parent)
+        self.db = db
+        self.now_fn = now_fn
+        self.setWindowTitle("热点源设置")
+        self.resize(560, 520)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(8)
+        layout.addWidget(H2("热点源"))
+        layout.addWidget(
+            Muted("只使用官方 API 或站点 RSS；只发 GET，不带账号与 cookie。失败时静默沿用缓存。")
+        )
+
+        self._boxes = []
+        for config in list_source_configs(db):
+            builtin = source_by_id(config.id)
+            label = config.name
+            if builtin is not None and builtin.default_enabled:
+                label += "（默认开启）"
+            box = QCheckBox(label)
+            box.setChecked(config.enabled)
+            layout.addWidget(box)
+            hint = config.description
+            if config.last_error:
+                hint += f" · 上次失败：{config.last_error}"
+            layout.addWidget(Tiny(hint))
+            self._boxes.append((config.id, box))
+
+        layout.addWidget(Tiny("自动刷新"))
+        self.interval = QComboBox()
+        for label, minutes in (
+            ("关闭自动刷新", 0),
+            ("每 15 分钟", 15),
+            ("每 30 分钟", 30),
+            ("每 60 分钟", 60),
+        ):
+            self.interval.addItem(label, minutes)
+        current = load_interval(db)
+        index = self.interval.findData(current)
+        self.interval.setCurrentIndex(index if index >= 0 else 2)
+        layout.addWidget(self.interval)
+        layout.addWidget(Muted("打开今日页时，缓存超过间隔才在后台刷新；不做常驻定时任务。"))
+        layout.addStretch(1)
+
+        actions = Row(spacing=8)
+        actions.add(1)
+        cancel = GhostButton("取消")
+        cancel.clicked.connect(self.reject)
+        save = PrimaryButton("保存")
+        save.clicked.connect(self._save)
+        actions.add(cancel)
+        actions.add(save)
+        layout.addWidget(actions)
+
+    def _save(self) -> None:
+        now = self.now_fn()
+        for source_id, box in self._boxes:
+            set_source_enabled(self.db, source_id, box.isChecked(), now)
+        save_interval(self.db, int(self.interval.currentData()))
+        self.saved.emit()
+        self.accept()

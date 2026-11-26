@@ -30,6 +30,7 @@ from xiangye.data.repositories.inspiration import (  # noqa: E402
 )
 from xiangye.data.schema_sql import SCHEMA_VERSION  # noqa: E402
 from xiangye.data.services.boot import load_settings  # noqa: E402
+from xiangye.inspiration.sources import save_interval  # noqa: E402
 from xiangye.sync.merge import merge_package  # noqa: E402
 from xiangye.sync.tables import snapshot  # noqa: E402
 from xiangye.ui.inspiration import (  # noqa: E402
@@ -335,6 +336,7 @@ class ImeAndDialogsTest(unittest.TestCase):
             [("第一条", "https://example.com/1"), ("第二条", "https://example.com/2")],
             NOW,
         )
+        save_interval(self.db, 0)
         window = MainWindow(
             self.db, load_settings(self.db), Path(self.tmp.name), "test"
         )

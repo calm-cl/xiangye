@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>示例 Atom</title>
+  <entry>
+    <title>用更少的工具完成更多的事</title>
+    <link rel="alternate" href="https://example.com/atom/1"/>
+    <id>tag:example.com,2026:1</id>
+    <updated>2026-11-25T09:00:00Z</updated>
+  </entry>
+  <entry>
+    <title>无标题链接的边界情况</title>
+    <link rel="self" href="https://example.com/atom/self"/>
+  </entry>
+</feed>

@@ -111,6 +111,50 @@ def cache_manual_items(
     return written
 
 
+def cache_fetched_items(db: Database, items, now_ms: int) -> int:
+    """写入内置源抓取结果：替换旧的 tier=1 缓存，保留手动粘贴条目。"""
+    rows = []
+    seen = set()
+    for item in items:
+        url = getattr(item, "url", "")
+        if url and url in seen:
+            continue
+        seen.add(url)
+        rows.append(item)
+        if len(rows) >= 50:
+            break
+    if not rows:
+        return 0
+    batch_id = new_id("ib", now_ms)
+    with db.transaction():
+        db.run("DELETE FROM inspiration_item WHERE tier = 1")
+        db.run("DELETE FROM inspiration_batch WHERE tier = 1")
+        db.run(
+            "INSERT INTO inspiration_batch (id, source_id, tier, started_at, finished_at, "
+            "status, item_count) VALUES (?,?,?,?,?,?,?)",
+            [batch_id, None, 1, now_ms, now_ms, "ok", len(rows)],
+        )
+        for rank, item in enumerate(rows, start=1):
+            db.run(
+                "INSERT INTO inspiration_item (id, batch_id, source_id, source_name, tier, "
+                "title, url, rank, fetched_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [
+                    new_id("ii", now_ms + rank),
+                    batch_id,
+                    getattr(item, "source_id", None),
+                    getattr(item, "source_name", ""),
+                    1,
+                    getattr(item, "title", ""),
+                    getattr(item, "url", ""),
+                    rank,
+                    now_ms,
+                    now_ms,
+                ],
+            )
+    prune_cache(db, now_ms)
+    return len(rows)
+
+
 def prune_cache(db: Database, now_ms: int) -> None:
     cutoff = now_ms - CACHE_KEEP_DAYS * 24 * 60 * 60 * 1000
     db.run("DELETE FROM inspiration_item WHERE fetched_at < ?", [cutoff])
