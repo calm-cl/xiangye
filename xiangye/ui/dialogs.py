@@ -19,6 +19,12 @@ from PyQt5.QtWidgets import (
 )
 
 from ..core.config.rates import RatesConfig
+from ..core.impulse_pairs import (
+    SIDE_CLEAR,
+    SIDE_IMPULSE,
+    pick_pairs,
+    validate_choice,
+)
 from ..core.money import format_cents, format_duration, parse_yuan_to_cents
 from ..core.rules.engine import plan_rule_effects
 from ..core.timer.focus_machine import apply_focus_event
@@ -31,7 +37,7 @@ from ..data.repositories.sessions import save_session
 from ..data.services.entry import quick_entry
 from ..data.services.settle import settle_focus_session
 from .theme import COLORS
-from .widgets import Card, Chip, GhostButton, H2, H3, Muted, PrimaryButton, Row, Tiny
+from .widgets import Card, Chip, GhostButton, H2, H3, Muted, PrimaryButton, Row, Tiny, clear_layout
 
 CATEGORIES = [
     ("c-food", "餐饮"),
@@ -96,8 +102,24 @@ class QuickEntryDialog(QDialog):
         chip_row.add(1)
         layout.addWidget(chip_row)
 
-        self.impulse = QCheckBox("这一笔有点冲动")
-        layout.addWidget(self.impulse)
+        self._pair_offset = 0
+        self._pairs = pick_pairs(self._pair_offset, 2)
+        self._impulse_side: Optional[str] = None
+        self._impulse_text: Optional[str] = None
+
+        tag_header = Row(spacing=8)
+        tag_header.add(Tiny("这一笔…（可选，两侧可都不选）"))
+        tag_header.add(1)
+        refresh_tags = GhostButton("换一组")
+        refresh_tags.setToolTip("换一组成对文案，不会清掉已选金额")
+        refresh_tags.clicked.connect(self._refresh_pairs)
+        tag_header.add(refresh_tags)
+        layout.addWidget(tag_header)
+
+        self.pairs_box = QVBoxLayout()
+        self.pairs_box.setSpacing(6)
+        layout.addLayout(self.pairs_box)
+        self._render_pairs()
 
         self.error = QLabel("")
         self.error.setStyleSheet(f"color: {COLORS['danger']}; font-size: 12px;")
@@ -121,12 +143,65 @@ class QuickEntryDialog(QDialog):
                 other.setChecked(False)
         chip.setChecked(True)
 
+    def _render_pairs(self) -> None:
+        clear_layout(self.pairs_box)
+        self._tag_chips: List[Chip] = []
+        for side, title, column in (
+            (SIDE_IMPULSE, "偏向冲动", 0),
+            (SIDE_CLEAR, "偏向明智 / 必要", 1),
+        ):
+            row = Row(spacing=6)
+            label = Tiny(title)
+            label.setMinimumWidth(92)
+            row.add(label)
+            for pair in self._pairs:
+                text = pair[column]
+                chip = Chip(text)
+                chip.setProperty("side", side)
+                chip.setProperty("text", text)
+                chip.setChecked(
+                    self._impulse_side == side and self._impulse_text == text
+                )
+                chip.clicked.connect(lambda _checked, c=chip: self._select_impulse(c))
+                self._tag_chips.append(chip)
+                row.add(chip)
+            row.add(1)
+            self.pairs_box.addWidget(row)
+
+    def _select_impulse(self, chip: Chip) -> None:
+        side = chip.property("side")
+        text = chip.property("text")
+        if chip.isChecked() and self._impulse_side == side and self._impulse_text == text:
+            chip.setChecked(False)
+            self._impulse_side = None
+            self._impulse_text = None
+            return
+        for other in getattr(self, "_tag_chips", []):
+            other.setChecked(other is chip)
+        if chip.isChecked():
+            self._impulse_side = side
+            self._impulse_text = text
+        else:
+            self._impulse_side = None
+            self._impulse_text = None
+
+    def _refresh_pairs(self) -> None:
+        self._pair_offset += len(self._pairs)
+        self._pairs = pick_pairs(self._pair_offset, 2)
+        self._impulse_side = None
+        self._impulse_text = None
+        self._render_pairs()
+
     def _save(self) -> None:
         cents = parse_yuan_to_cents(self.amount.text())
         if cents is None:
             self.error.setText("金额格式不对，最多两位小数，例如 18.50。")
             return
         selected = next((c for c in self.chips if c.isChecked()), None)
+        side = self._impulse_side
+        text = self._impulse_text
+        if side and not validate_choice(side, text, self._pairs):
+            side, text = None, None
         result = quick_entry(
             self.db,
             amount_cents=cents,
@@ -134,7 +209,9 @@ class QuickEntryDialog(QDialog):
             tz_offset_minutes=self.tz,
             category_id=selected.property("category_id") if selected else None,
             category_name=selected.property("category_name") if selected else None,
-            is_impulse=self.impulse.isChecked(),
+            is_impulse=side == SIDE_IMPULSE,
+            impulse_side=side,
+            impulse_text=text,
         )
         self.txn = result.txn
         self.accept()

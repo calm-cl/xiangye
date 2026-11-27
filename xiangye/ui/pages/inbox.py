@@ -30,10 +30,18 @@ class InboxPage(Page):
         self.empty_card = Card()
         self.empty_card.body.addWidget(Muted("收件箱是空的。这里只放需要你看一眼的事。"))
         self.add(self.empty_card)
+
+        self.done_card = Card(variant="soft")
+        self.done_card.body.addWidget(H2("已处理"))
+        self.done_card.body.addWidget(Muted("处理完的提醒会留在这里，可恢复。"))
+        self.done_box = QVBoxLayout()
+        self.done_box.setSpacing(6)
+        self.done_card.body.addLayout(self.done_box)
+        self.add(self.done_card)
         self.add_stretch()
 
     def reload(self) -> None:
-        reminders = [
+        all_items = [
             {
                 "id": r.id,
                 "kind": r.kind,
@@ -44,6 +52,8 @@ class InboxPage(Page):
             }
             for r in list_reminders(self.win.db)
         ]
+        reminders = [item for item in all_items if item["state"] != "done"]
+        done_items = [item for item in all_items if item["state"] == "done"]
         groups = group_by_severity(reminders)
         self.empty_card.setVisible(not reminders)
 
@@ -68,6 +78,16 @@ class InboxPage(Page):
                 done.clicked.connect(lambda _c, i=item: self._mark(i["id"], "done"))
                 row.add(done)
                 box.addWidget(row)
+
+        clear_layout(self.done_box)
+        self.done_card.setVisible(bool(done_items))
+        for item in done_items:
+            row = Row(spacing=8)
+            row.add(Tiny(item["title"]), 1)
+            restore = GhostButton("恢复")
+            restore.clicked.connect(lambda _c, i=item: self._mark(i["id"], "read"))
+            row.add(restore)
+            self.done_box.addWidget(row)
 
     def _mark(self, reminder_id: str, state: str) -> None:
         mark_reminder(self.win.db, reminder_id, state, self.win.now_ms())

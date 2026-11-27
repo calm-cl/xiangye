@@ -7,8 +7,9 @@ import time
 from typing import Optional
 
 from PyQt5.QtCore import QDateTime, QTimer
-from PyQt5.QtWidgets import QComboBox, QLabel, QVBoxLayout
+from PyQt5.QtWidgets import QCheckBox, QComboBox, QLabel, QLineEdit, QSpinBox, QVBoxLayout
 
+from ...core.focus_suggestions import build_suggestions
 from ...core.money import format_duration
 from ...core.rules.engine import plan_rule_effects
 from ...core.timer.compute_focused_ms import compute_paused_ms
@@ -22,12 +23,13 @@ from ...data.repositories.sessions import (
     apply_session_event,
     get_active_session,
     insert_session,
+    list_sessions,
     preview_focused_ms,
 )
 from ...data.services.settle import undo_settlement
 from ..dialogs import SettleDialog, describe_action
 from ..theme import COLORS
-from ..widgets import Card, GhostButton, H2, H3, Muted, Page, PrimaryButton, Row, Tiny, clear_layout
+from ..widgets import Card, Chip, GhostButton, H2, H3, Muted, Page, PrimaryButton, Row, Tiny, clear_layout
 
 
 class FocusPage(Page):
@@ -65,6 +67,48 @@ class FocusPage(Page):
         chooser.body.addWidget(pick_row)
         self.add(chooser)
 
+        plan_card = Card()
+        plan_card.body.addWidget(H3("这一轮的目标（可选）"))
+        plan_row = Row(spacing=10)
+        plan_row.add(Tiny("目标时长"))
+        self.target_spin = QSpinBox()
+        self.target_spin.setRange(0, 240)
+        self.target_spin.setSingleStep(5)
+        self.target_spin.setSuffix(" 分钟")
+        self.target_spin.setSpecialValueText("不限")
+        self.target_spin.setValue(45)
+        plan_row.add(self.target_spin)
+        self.remind_start = QCheckBox("开始时留一条提醒")
+        self.remind_end = QCheckBox("到目标时长时提醒")
+        plan_row.add(self.remind_start)
+        plan_row.add(self.remind_end)
+        plan_row.add(1)
+        plan_card.body.addWidget(plan_row)
+        self.note_edit = QLineEdit()
+        self.note_edit.setPlaceholderText("这一轮要做什么（可选；也可以点下面的建议）")
+        plan_card.body.addWidget(self.note_edit)
+        self.start_button = PrimaryButton("开始专注")
+        self.start_button.setObjectName("primaryHero")
+        self.start_button.clicked.connect(self._start)
+        start_row = Row()
+        start_row.add(self.start_button)
+        start_row.add(1)
+        plan_card.body.addWidget(start_row)
+        plan_card.body.addWidget(
+            Muted(
+                "提醒只在程序运行时生效，到点写入收件箱并在状态栏提示；"
+                "不注册系统计划任务，关闭程序后不会提醒。"
+            )
+        )
+        self.add(plan_card)
+
+        self.suggest_card = Card(variant="soft")
+        self.suggest_card.body.addWidget(H3("可以这样开始"))
+        self.suggest_box = QVBoxLayout()
+        self.suggest_box.setSpacing(4)
+        self.suggest_card.body.addLayout(self.suggest_box)
+        self.add(self.suggest_card)
+
         timer_card = Card()
         timer_card.body.setSpacing(6)
         self.state_label = Tiny("准备好就开始")
@@ -77,15 +121,12 @@ class FocusPage(Page):
         timer_card.body.addWidget(self.hint_label)
 
         buttons = Row(spacing=10)
-        self.start_button = PrimaryButton("开始专注")
-        self.start_button.clicked.connect(self._start)
         self.pause_button = GhostButton("暂停")
         self.pause_button.clicked.connect(self._pause)
         self.resume_button = PrimaryButton("继续")
         self.resume_button.clicked.connect(self._resume)
         self.end_button = GhostButton("结束并结算")
         self.end_button.clicked.connect(self._end)
-        buttons.add(self.start_button)
         buttons.add(self.pause_button)
         buttons.add(self.resume_button)
         buttons.add(self.end_button)
@@ -121,12 +162,45 @@ class FocusPage(Page):
     # ---------- 数据刷新 ----------
     def reload(self) -> None:
         self._reload_choices()
+        self._render_suggestions()
         self.session = get_active_session(self.win.db)
         self._sync_from_session()
         if self.session and self.session.state in ("running", "paused"):
             self.timer.start()
         else:
             self.timer.stop()
+
+    def _render_suggestions(self) -> None:
+        clear_layout(self.suggest_box)
+        now = self.win.now_ms()
+        sessions = list_sessions(self.win.db, now - 7 * 24 * 60 * 60 * 1000, now)
+        habits = list_habits(self.win.db)
+        suggestions = build_suggestions(
+            now, self.win.settings.tz_offset_minutes, sessions, habits
+        )
+        for suggestion in suggestions:
+            row = Row(spacing=8)
+            chip = Chip(suggestion.label)
+            chip.setToolTip(suggestion.detail)
+            chip.clicked.connect(
+                lambda _checked, s=suggestion: self._adopt_suggestion(s)
+            )
+            row.add(chip)
+            row.add(Muted(suggestion.detail), 1)
+            self.suggest_box.addWidget(row)
+
+    def _adopt_suggestion(self, suggestion) -> None:
+        if suggestion.kind == "duration" and suggestion.minutes:
+            self.target_spin.setValue(int(suggestion.minutes))
+            self.win.status(f"已采用建议：专注 {suggestion.minutes} 分钟。")
+        elif suggestion.kind == "habit" and suggestion.habit_id:
+            index = self.habit_combo.findData(suggestion.habit_id)
+            if index >= 0:
+                self.habit_combo.setCurrentIndex(index)
+                self.win.status(f"已选中习惯：{self.habit_combo.currentText()}。")
+        else:
+            self.note_edit.setText(suggestion.detail)
+            self.win.status("已把建议写进这一轮的说明。")
 
     def _reload_choices(self) -> None:
         current_template = self.template_combo.currentData()
@@ -171,8 +245,16 @@ class FocusPage(Page):
         self.pause_button.setVisible(active and session.state == "running")
         self.resume_button.setVisible(active and session.state == "paused")
         self.end_button.setVisible(active)
-        for widget in (self.template_combo, self.habit_combo):
+        for widget in (
+            self.template_combo,
+            self.habit_combo,
+            self.target_spin,
+            self.remind_start,
+            self.remind_end,
+            self.note_edit,
+        ):
             widget.setEnabled(not active)
+        self.suggest_card.setEnabled(not active)
 
         if not active:
             self.state_label.setText("准备好就开始" if session is None else "上次的专注已收尾")
@@ -235,6 +317,7 @@ class FocusPage(Page):
     # ---------- 操作 ----------
     def _start(self) -> None:
         now = self.win.now_ms()
+        minutes = int(self.target_spin.value())
         session = create_session(
             {
                 "id": new_id("fs", now),
@@ -242,6 +325,10 @@ class FocusPage(Page):
                 "elapsed_ms": int(time.monotonic() * 1000),
                 "template_id": self.template_combo.currentData(),
                 "habit_id": self.habit_combo.currentData(),
+                "target_ms": minutes * 60_000 if minutes > 0 else None,
+                "remind_start": self.remind_start.isChecked(),
+                "remind_end": self.remind_end.isChecked(),
+                "remark": self.note_edit.text().strip() or None,
             }
         )
         insert_session(self.win.db, session)

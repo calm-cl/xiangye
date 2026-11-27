@@ -55,7 +55,8 @@ SPECS: Dict[str, TableSpec] = {
         (
             "id", "state", "start_ms", "start_elapsed_ms", "paused_intervals",
             "end_ms", "focused_ms", "last_persisted_at_ms", "max_observed_ms",
-            "clock_anomaly", "template_id", "habit_id", "tag_ids", "remark",
+            "clock_anomaly", "target_ms", "remind_start", "remind_end",
+            "template_id", "habit_id", "tag_ids", "remark",
             "created_at", "updated_at", "deleted_at",
         ),
         {"remark": "text"},
@@ -64,11 +65,17 @@ SPECS: Dict[str, TableSpec] = {
         "txn",
         (
             "id", "amount_cents", "type", "category_id", "category_name",
-            "is_impulse", "occurred_at", "local_date", "source", "rule_run_id",
+            "is_impulse", "impulse_side", "impulse_text", "occurred_at",
+            "local_date", "source", "rule_run_id",
             "goal_id", "template_id", "tag_ids", "remark", "created_at",
             "updated_at", "deleted_at",
         ),
-        {"amount_cents": "int", "category_name": "text", "remark": "text"},
+        {
+            "amount_cents": "int",
+            "category_name": "text",
+            "remark": "text",
+            "impulse_text": "text",
+        },
     ),
     "rule": TableSpec(
         "rule",

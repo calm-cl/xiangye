@@ -42,6 +42,9 @@ class FocusSessionRecord:
     last_persisted_at_ms: int = 0
     max_observed_ms: int = 0
     clock_anomaly: bool = False
+    target_ms: Optional[int] = None
+    remind_start: bool = False
+    remind_end: bool = False
     template_id: Optional[str] = None
     habit_id: Optional[str] = None
     tag_ids: List[str] = field(default_factory=list)

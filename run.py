@@ -365,6 +365,105 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
             run_inspiration_selftest(app, window, shots_dir, report)
             run_sync_selftest(app, window, shots_dir.parent, shots_dir, report)
 
+            from xiangye.data.repositories.ledger import (
+                list_reminders,
+                list_rules,
+                restore_rule,
+                soft_delete_rule,
+                upsert_reminder,
+            )
+            from xiangye.ui.dialogs import QuickEntryDialog
+            from xiangye.ui.manage import ManageDialog
+
+            rules = list_rules(window.db, only_enabled=False)
+            victim = rules[-1] if rules else None
+            if victim is not None:
+                soft_delete_rule(window.db, victim.id, window.now_ms())
+            window.navigate(5)
+            app.processEvents()
+            shot = shots_dir / "mgmt-1-rules.png"
+            window.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+            archived = [
+                rule
+                for rule in list_rules(
+                    window.db, only_enabled=False, include_deleted=True
+                )
+                if rule.deleted_at
+            ]
+            report["rule_soft_delete"] = victim is not None and any(
+                rule.id == victim.id for rule in archived
+            )
+            if victim is not None:
+                restore_rule(window.db, victim.id, window.now_ms())
+            window.pages["规则"].reload()
+            report["rule_restore"] = victim is None or all(
+                rule.deleted_at is None for rule in list_rules(window.db, only_enabled=False)
+            )
+
+            quick = QuickEntryDialog(
+                window.db, window.settings.tz_offset_minutes, window
+            )
+            quick.show()
+            app.processEvents()
+            shot = shots_dir / "mgmt-2-quick-entry.png"
+            quick.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+            report["paired_tags"] = (
+                len(quick._tag_chips) >= 4
+                and len({chip.text() for chip in quick._tag_chips}) == len(quick._tag_chips)
+            )
+            if quick._tag_chips:
+                quick._tag_chips[0].click()
+                report["paired_tags"] = report["paired_tags"] and (
+                    quick._impulse_side == "impulse"
+                )
+            quick.close()
+
+            window.navigate(1)
+            app.processEvents()
+            shot = shots_dir / "mgmt-3-focus.png"
+            window.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+            focus_page = window.pages["专注"]
+            report["focus_plan"] = (
+                focus_page.start_button.objectName() == "primaryHero"
+                and focus_page.target_spin.value() > 0
+                and focus_page.suggest_box.count() >= 2
+            )
+
+            manage = ManageDialog(window.db, window.now_ms, window)
+            manage.show()
+            app.processEvents()
+            shot = shots_dir / "mgmt-4-manage.png"
+            manage.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+            report["manage_dialog"] = manage.content.count() >= 5
+            manage.close()
+
+            upsert_reminder(
+                window.db,
+                {
+                    "kind": "focus.target",
+                    "severity": "normal",
+                    "ref_type": "focus_session",
+                    "ref_id": "selftest-focus",
+                    "title": "到了这一轮的目标时长",
+                    "body": "已专注约 45 分钟，可以结束，也可以继续。",
+                    "period_key": "target",
+                },
+                window.now_ms(),
+            )
+            window.navigate(4)
+            app.processEvents()
+            shot = shots_dir / "mgmt-5-inbox.png"
+            window.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+            report["focus_reminder_inbox"] = any(
+                "目标时长" in reminder.title
+                for reminder in list_reminders(window.db)
+            )
+
             window.lock("manual")
             app.processEvents()
             locked_shot = shots_dir / "auth-5-locked-window.png"
@@ -396,6 +495,12 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
                 and report.get("shortcut_sheet")
                 and report.get("source_settings")
                 and report.get("degrade_keeps_cache")
+                and report.get("rule_soft_delete")
+                and report.get("rule_restore")
+                and report.get("paired_tags")
+                and report.get("focus_plan")
+                and report.get("manage_dialog")
+                and report.get("focus_reminder_inbox")
             )
         except Exception:  # noqa: BLE001 - 自检需要把异常写进日志
             report["error"] = traceback.format_exc()

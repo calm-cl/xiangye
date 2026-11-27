@@ -54,6 +54,7 @@ class SavedInspiration:
     tag_ids: List[str] = field(default_factory=list)
     created_at: int = 0
     updated_at: int = 0
+    deleted_at: Optional[int] = None
 
 
 @dataclass
@@ -240,11 +241,12 @@ def save_inspiration(
     return _map_saved(db, db.get("SELECT * FROM inspiration_saved WHERE id = ?", [saved_id])), True
 
 
-def list_saved(db: Database) -> List[SavedInspiration]:
-    rows = db.all(
-        "SELECT * FROM inspiration_saved WHERE deleted_at IS NULL ORDER BY created_at DESC"
-    )
-    return [_map_saved(db, row) for row in rows]
+def list_saved(db: Database, include_deleted: bool = False) -> List[SavedInspiration]:
+    sql = "SELECT * FROM inspiration_saved"
+    if not include_deleted:
+        sql += " WHERE deleted_at IS NULL"
+    sql += " ORDER BY created_at DESC"
+    return [_map_saved(db, row) for row in db.all(sql)]
 
 
 def update_saved_note(
@@ -268,6 +270,13 @@ def soft_delete_saved(db: Database, saved_id: str, now_ms: int) -> None:
     )
 
 
+def restore_saved(db: Database, saved_id: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE inspiration_saved SET deleted_at = NULL, updated_at = ? WHERE id = ?",
+        [now_ms, saved_id],
+    )
+
+
 def _map_saved(db: Database, row) -> SavedInspiration:
     return SavedInspiration(
         id=row["id"],
@@ -279,6 +288,7 @@ def _map_saved(db: Database, row) -> SavedInspiration:
         tag_ids=_json_list(row["tag_ids"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        deleted_at=row["deleted_at"],
     )
 
 

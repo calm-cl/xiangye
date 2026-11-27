@@ -34,6 +34,8 @@ class TxnRecord:
     occurred_at: int
     local_date: str
     source: str
+    impulse_side: Optional[str] = None
+    impulse_text: Optional[str] = None
     rule_run_id: Optional[str] = None
     goal_id: Optional[str] = None
     template_id: Optional[str] = None
@@ -49,8 +51,9 @@ def insert_txn(db: Database, input_data: dict) -> TxnRecord:
     txn_id = new_id("tx", now_ms)
     db.run(
         "INSERT INTO txn (id, amount_cents, type, category_id, category_name, is_impulse, "
-        "occurred_at, local_date, source, rule_run_id, goal_id, template_id, tag_ids, remark, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "impulse_side, impulse_text, occurred_at, local_date, source, rule_run_id, goal_id, "
+        "template_id, tag_ids, remark, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             txn_id,
             cipher.encrypt_int("txn", "amount_cents", int(input_data["amount_cents"])),
@@ -58,6 +61,8 @@ def insert_txn(db: Database, input_data: dict) -> TxnRecord:
             input_data.get("category_id"),
             cipher.encrypt_text("txn", "category_name", input_data.get("category_name")),
             1 if input_data.get("is_impulse") else 0,
+            input_data.get("impulse_side"),
+            cipher.encrypt_text("txn", "impulse_text", input_data.get("impulse_text")),
             input_data.get("occurred_at", now_ms),
             input_data["local_date"],
             input_data.get("source", "manual"),
@@ -82,6 +87,8 @@ def _map_txn(db: Database, row) -> TxnRecord:
         category_id=row["category_id"],
         category_name=cipher.decrypt_text("txn", "category_name", row["category_name"]),
         is_impulse=row["is_impulse"] == 1,
+        impulse_side=row["impulse_side"],
+        impulse_text=cipher.decrypt_text("txn", "impulse_text", row["impulse_text"]),
         occurred_at=row["occurred_at"],
         local_date=row["local_date"],
         source=row["source"],
@@ -300,13 +307,21 @@ def _map_rule(db: Database, row) -> RuleRecord:
         enabled=row["enabled"] == 1,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        deleted_at=row["deleted_at"],
     )
 
 
-def list_rules(db: Database, only_enabled: bool = True) -> List[RuleRecord]:
-    sql = "SELECT * FROM rule WHERE deleted_at IS NULL"
+def list_rules(
+    db: Database, only_enabled: bool = True, include_deleted: bool = False
+) -> List[RuleRecord]:
+    sql = "SELECT * FROM rule"
+    conditions = []
+    if not include_deleted:
+        conditions.append("deleted_at IS NULL")
     if only_enabled:
-        sql += " AND enabled = 1"
+        conditions.append("enabled = 1")
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
     sql += " ORDER BY created_at"
     return [_map_rule(db, row) for row in db.all(sql)]
 
@@ -350,6 +365,21 @@ def set_rule_enabled(db: Database, rule_id: str, enabled: bool, now_ms: int) -> 
     db.run(
         "UPDATE rule SET enabled = ?, updated_at = ? WHERE id = ?",
         [1 if enabled else 0, now_ms, rule_id],
+    )
+
+
+def soft_delete_rule(db: Database, rule_id: str, now_ms: int) -> None:
+    """归档规则：停用并写 deleted_at；rule_run 历史不动。"""
+    db.run(
+        "UPDATE rule SET enabled = 0, deleted_at = ?, updated_at = ? WHERE id = ?",
+        [now_ms, now_ms, rule_id],
+    )
+
+
+def restore_rule(db: Database, rule_id: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE rule SET deleted_at = NULL, updated_at = ? WHERE id = ?",
+        [now_ms, rule_id],
     )
 
 

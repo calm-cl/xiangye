@@ -12,6 +12,7 @@ from ...data.services.seed import PRESETS, seed_preset_template
 from ...sync.merge import conflict_count
 from ...sync.package import SyncError
 from ..auth import ChangePasswordDialog
+from ..manage import ManageDialog
 from ..shortcuts import tooltip
 from ..sync import SyncDialog
 from ..theme import COLORS
@@ -98,6 +99,19 @@ class SettingsPage(Page):
         seed_row.add(1)
         seed_card.body.addWidget(seed_row)
         self.add(seed_card)
+
+        manage_card = Card()
+        manage_card.body.addWidget(H2("清单管理"))
+        manage_card.body.addWidget(
+            Muted("习惯、场景模板、储蓄目标与灵感的归档/恢复都在这里；删除一律是软删，历史保留。")
+        )
+        manage_row = Row()
+        manage = GhostButton("打开清单管理…")
+        manage.clicked.connect(self._open_manage)
+        manage_row.add(manage)
+        manage_row.add(1)
+        manage_card.body.addWidget(manage_row)
+        self.add(manage_card)
 
         info_card = Card(variant="soft")
         info_card.body.addWidget(H2("本地与加密"))
@@ -230,6 +244,11 @@ class SettingsPage(Page):
     def _after_sync(self) -> None:
         self.win.refresh_all()
         self.reload()
+
+    def _open_manage(self) -> None:
+        dialog = ManageDialog(self.win.db, self.win.now_ms, self)
+        dialog.exec_()
+        self.win.refresh_all()
 
     def _sync_now(self) -> None:
         if self.win.run_sync():

@@ -27,7 +27,8 @@ from ..core.dates import local_date_of
 from ..core.money import format_hours
 from ..data.crypto import FieldCipher
 from ..data.db import Database
-from ..data.repositories.ledger import time_asset_balance
+from ..data.repositories.ledger import time_asset_balance, upsert_reminder
+from ..data.repositories.sessions import get_active_session, preview_focused_ms
 from ..data.services.boot import AppSettings, load_settings
 from ..data.services.inbox import sweep_inbox
 from ..sync import SyncError, SyncService
@@ -102,6 +103,11 @@ class MainWindow(QMainWindow):
 
         self.setStatusBar(QStatusBar())
         self.status("本地运行 · 数据只在这台电脑上")
+
+        self._focus_reminder_timer = QTimer(self)
+        self._focus_reminder_timer.setInterval(30_000)
+        self._focus_reminder_timer.timeout.connect(self.check_focus_reminders)
+        self._focus_reminder_timer.start()
 
         if auth_service is not None:
             self.lock_panel = AuthPanel(auth_service, self.session, mode="login")
@@ -353,6 +359,57 @@ class MainWindow(QMainWindow):
 
     def now_ms(self) -> int:
         return int(time.time() * 1000)
+
+    def check_focus_reminders(self) -> None:
+        """专注提醒只在程序运行时检查；到点写收件箱，不弹催促窗。"""
+        if self.db.cipher is None:
+            return
+        session = get_active_session(self.db)
+        if session is None or session.state not in ("running", "paused"):
+            return
+        now = self.now_ms()
+        created = False
+        if session.remind_start:
+            target = (
+                f"目标 {session.target_ms // 60_000} 分钟"
+                if session.target_ms
+                else "未设目标时长"
+            )
+            if upsert_reminder(
+                self.db,
+                {
+                    "kind": "focus.start",
+                    "severity": "low",
+                    "ref_type": "focus_session",
+                    "ref_id": session.id,
+                    "title": "专注已开始",
+                    "body": f"这一轮{target}。提醒只在程序运行时出现。",
+                    "period_key": "start",
+                },
+                now,
+            ):
+                created = True
+                self.status("专注提醒已写入收件箱。")
+        if session.remind_end and session.target_ms:
+            focused = preview_focused_ms(session, now)
+            if focused >= session.target_ms:
+                if upsert_reminder(
+                    self.db,
+                    {
+                        "kind": "focus.target",
+                        "severity": "normal",
+                        "ref_type": "focus_session",
+                        "ref_id": session.id,
+                        "title": "到了这一轮的目标时长",
+                        "body": f"已专注约 {focused // 60_000} 分钟，可以结束，也可以继续。",
+                        "period_key": "target",
+                    },
+                    now,
+                ):
+                    created = True
+                    self.status("目标时长提醒已写入收件箱。")
+        if created:
+            self.pages["收件箱"].reload()
 
     def reload_settings(self) -> None:
         self.settings = load_settings(self.db)

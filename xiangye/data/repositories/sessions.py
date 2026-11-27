@@ -11,8 +11,9 @@ from ..db import Database
 
 _INSERT_SQL = (
     "INSERT INTO focus_session (id, state, start_ms, start_elapsed_ms, paused_intervals, end_ms, "
-    "focused_ms, last_persisted_at_ms, max_observed_ms, clock_anomaly, template_id, habit_id, "
-    "tag_ids, remark, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    "focused_ms, last_persisted_at_ms, max_observed_ms, clock_anomaly, target_ms, remind_start, "
+    "remind_end, template_id, habit_id, tag_ids, remark, created_at, updated_at) "
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
 )
 
 
@@ -49,6 +50,9 @@ def insert_session(db: Database, session: FocusSessionRecord) -> None:
             session.last_persisted_at_ms,
             session.max_observed_ms,
             1 if session.clock_anomaly else 0,
+            session.target_ms,
+            1 if session.remind_start else 0,
+            1 if session.remind_end else 0,
             session.template_id,
             session.habit_id,
             json.dumps(session.tag_ids),
@@ -63,7 +67,8 @@ def save_session(db: Database, session: FocusSessionRecord) -> None:
     cipher = db.cipher
     db.run(
         "UPDATE focus_session SET state = ?, paused_intervals = ?, end_ms = ?, focused_ms = ?, "
-        "last_persisted_at_ms = ?, max_observed_ms = ?, clock_anomaly = ?, template_id = ?, "
+        "last_persisted_at_ms = ?, max_observed_ms = ?, clock_anomaly = ?, target_ms = ?, "
+        "remind_start = ?, remind_end = ?, template_id = ?, "
         "habit_id = ?, tag_ids = ?, remark = ?, updated_at = ? WHERE id = ?",
         [
             session.state,
@@ -73,6 +78,9 @@ def save_session(db: Database, session: FocusSessionRecord) -> None:
             session.last_persisted_at_ms,
             session.max_observed_ms,
             1 if session.clock_anomaly else 0,
+            session.target_ms,
+            1 if session.remind_start else 0,
+            1 if session.remind_end else 0,
             session.template_id,
             session.habit_id,
             json.dumps(session.tag_ids),
@@ -96,6 +104,9 @@ def _map_session(db: Database, row) -> FocusSessionRecord:
         last_persisted_at_ms=row["last_persisted_at_ms"],
         max_observed_ms=row["max_observed_ms"],
         clock_anomaly=row["clock_anomaly"] == 1,
+        target_ms=row["target_ms"],
+        remind_start=row["remind_start"] == 1,
+        remind_end=row["remind_end"] == 1,
         template_id=row["template_id"],
         habit_id=row["habit_id"],
         tag_ids=json.loads(row["tag_ids"] or "[]"),

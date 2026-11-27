@@ -32,6 +32,7 @@ class Template:
     is_preset: bool = False
     created_at: int = 0
     updated_at: int = 0
+    deleted_at: Optional[int] = None
 
 
 @dataclass
@@ -67,6 +68,8 @@ class SavingsGoal:
     target_cents: int
     deadline: Optional[str]
     created_at: int
+    updated_at: int = 0
+    deleted_at: Optional[int] = None
 
 
 def create_template(
@@ -101,9 +104,33 @@ def get_template(db: Database, template_id: str) -> Optional[Template]:
     return _map_template(db, row) if row else None
 
 
-def list_templates(db: Database) -> List[Template]:
-    rows = db.all("SELECT * FROM template WHERE deleted_at IS NULL ORDER BY created_at")
-    return [_map_template(db, row) for row in rows]
+def list_templates(db: Database, include_deleted: bool = False) -> List[Template]:
+    sql = "SELECT * FROM template"
+    if not include_deleted:
+        sql += " WHERE deleted_at IS NULL"
+    sql += " ORDER BY created_at"
+    return [_map_template(db, row) for row in db.all(sql)]
+
+
+def rename_template(db: Database, template_id: str, name: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE template SET name = ?, updated_at = ? WHERE id = ?",
+        [name.strip(), now_ms, template_id],
+    )
+
+
+def soft_delete_template(db: Database, template_id: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE template SET deleted_at = ?, updated_at = ? WHERE id = ?",
+        [now_ms, now_ms, template_id],
+    )
+
+
+def restore_template(db: Database, template_id: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE template SET deleted_at = NULL, updated_at = ? WHERE id = ?",
+        [now_ms, template_id],
+    )
 
 
 def _map_template(db: Database, row) -> Template:
@@ -118,6 +145,7 @@ def _map_template(db: Database, row) -> Template:
         is_preset=row["is_preset"] == 1,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        deleted_at=row["deleted_at"],
     )
 
 
@@ -156,6 +184,20 @@ def list_habits(db: Database, include_archived: bool = False) -> List[Habit]:
         sql += " AND archived_at IS NULL"
     sql += " ORDER BY created_at"
     return [_map_habit(db, row) for row in db.all(sql)]
+
+
+def rename_habit(db: Database, habit_id: str, name: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE habit SET name = ?, updated_at = ? WHERE id = ?",
+        [name.strip(), now_ms, habit_id],
+    )
+
+
+def set_habit_archived(db: Database, habit_id: str, archived: bool, now_ms: int) -> None:
+    db.run(
+        "UPDATE habit SET archived_at = ?, updated_at = ? WHERE id = ?",
+        [now_ms if archived else None, now_ms, habit_id],
+    )
 
 
 def _map_habit(db: Database, row) -> Habit:
@@ -265,9 +307,33 @@ def get_savings_goal(db: Database, goal_id: str) -> Optional[SavingsGoal]:
     return _map_goal(db, row) if row else None
 
 
-def list_savings_goals(db: Database) -> List[SavingsGoal]:
-    rows = db.all("SELECT * FROM savings_goal WHERE deleted_at IS NULL ORDER BY created_at")
-    return [_map_goal(db, row) for row in rows]
+def list_savings_goals(db: Database, include_deleted: bool = False) -> List[SavingsGoal]:
+    sql = "SELECT * FROM savings_goal"
+    if not include_deleted:
+        sql += " WHERE deleted_at IS NULL"
+    sql += " ORDER BY created_at"
+    return [_map_goal(db, row) for row in db.all(sql)]
+
+
+def rename_goal(db: Database, goal_id: str, name: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE savings_goal SET name = ?, updated_at = ? WHERE id = ?",
+        [_cipher(db).encrypt_text("savings_goal", "name", name.strip()), now_ms, goal_id],
+    )
+
+
+def soft_delete_goal(db: Database, goal_id: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE savings_goal SET deleted_at = ?, updated_at = ? WHERE id = ?",
+        [now_ms, now_ms, goal_id],
+    )
+
+
+def restore_goal(db: Database, goal_id: str, now_ms: int) -> None:
+    db.run(
+        "UPDATE savings_goal SET deleted_at = NULL, updated_at = ? WHERE id = ?",
+        [now_ms, goal_id],
+    )
 
 
 def _map_goal(db: Database, row) -> SavingsGoal:
@@ -278,4 +344,6 @@ def _map_goal(db: Database, row) -> SavingsGoal:
         target_cents=cipher.decrypt_int("savings_goal", "target_cents", row["target_cents"]),
         deadline=row["deadline"],
         created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        deleted_at=row["deleted_at"],
     )

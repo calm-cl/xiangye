@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS focus_session (
   last_persisted_at_ms  INTEGER NOT NULL,
   max_observed_ms       INTEGER NOT NULL DEFAULT 0,
   clock_anomaly         INTEGER NOT NULL DEFAULT 0,
+  target_ms             INTEGER,
+  remind_start          INTEGER,
+  remind_end            INTEGER,
   template_id           TEXT,
   habit_id              TEXT,
   tag_ids               TEXT NOT NULL DEFAULT '[]',
@@ -79,6 +82,8 @@ CREATE TABLE IF NOT EXISTS txn (
   category_id   TEXT,
   category_name TEXT,                  -- [enc]
   is_impulse    INTEGER NOT NULL DEFAULT 0,
+  impulse_side  TEXT,                  -- 'impulse' / 'clear'，成对标签的取向
+  impulse_text  TEXT,                  -- [enc] 当时选中的具体文案
   occurred_at   INTEGER NOT NULL,
   local_date    TEXT NOT NULL,
   source        TEXT NOT NULL DEFAULT 'manual',

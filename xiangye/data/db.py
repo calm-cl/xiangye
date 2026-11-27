@@ -52,9 +52,25 @@ class Database:
                 f"数据库版本 {current} 高于程序支持的 {SCHEMA_VERSION}，请升级程序后再打开"
             )
         self.conn.executescript(SCHEMA_SQL)
+        self._ensure_v5_columns()
         if current < SCHEMA_VERSION:
             self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self.conn.commit()
+
+    def _ensure_column(self, table: str, column: str, declaration: str) -> None:
+        columns = {
+            row[1] for row in self.conn.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        if column not in columns:
+            self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+
+    def _ensure_v5_columns(self) -> None:
+        """v5：记账成对标签、专注目标与提醒。只加列，不改旧数据。"""
+        self._ensure_column("txn", "impulse_side", "TEXT")
+        self._ensure_column("txn", "impulse_text", "TEXT")
+        self._ensure_column("focus_session", "target_ms", "INTEGER")
+        self._ensure_column("focus_session", "remind_start", "INTEGER")
+        self._ensure_column("focus_session", "remind_end", "INTEGER")
 
     # ---------- meta ----------
     def get_meta(self, key: str) -> Optional[str]:

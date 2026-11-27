@@ -67,7 +67,21 @@ QPushButton#primary {{
     font-weight: 600;
 }}
 QPushButton#primary:hover {{ background: {COLORS['accent_hover']}; }}
+QPushButton#primary:pressed {{ background: #43594D; padding-top: 11px; }}
 QPushButton#primary:disabled {{ background: #B9C6BE; }}
+QPushButton#primaryHero {{
+    background: {COLORS['accent']};
+    color: #FFFFFF;
+    border: none;
+    border-radius: 12px;
+    padding: 15px 30px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 1px;
+}}
+QPushButton#primaryHero:hover {{ background: {COLORS['accent_hover']}; }}
+QPushButton#primaryHero:pressed {{ background: #43594D; padding-top: 16px; }}
+QPushButton#primaryHero:disabled {{ background: #B9C6BE; color: #F4F6F4; }}
 QPushButton#ghost {{
     background: transparent;
     color: {COLORS['ink_secondary']};

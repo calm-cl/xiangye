@@ -25,6 +25,7 @@ class RuleRecord:
     enabled: bool
     created_at: int
     updated_at: int
+    deleted_at: Optional[int] = None
 
 
 @dataclass
