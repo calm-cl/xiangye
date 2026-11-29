@@ -2,7 +2,8 @@
 
 from typing import List, Optional
 
-from PyQt5.QtCore import QDateTime, Qt
+from PyQt5.QtCore import QDateTime, QRegExp, Qt, QTimer
+from PyQt5.QtGui import QRegExpValidator
 from PyQt5.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -18,6 +19,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from ..core.amount_entry import apply_yuan_delta, recent_amount_cents
+from ..core.categories import QUICK_YUAN, TOP_CATEGORIES, sort_leaves, top_category
 from ..core.config.rates import RatesConfig
 from ..core.impulse_pairs import (
     SIDE_CLEAR,
@@ -25,7 +28,7 @@ from ..core.impulse_pairs import (
     pick_pairs,
     validate_choice,
 )
-from ..core.money import format_cents, format_duration, parse_yuan_to_cents
+from ..core.money import cents_to_yuan, format_cents, format_duration, parse_yuan_to_cents
 from ..core.rules.engine import plan_rule_effects
 from ..core.timer.focus_machine import apply_focus_event
 from ..core.timer.settle import plan_settlement
@@ -34,19 +37,11 @@ from ..data.db import Database
 from ..data.repositories.habits import create_habit, create_template, list_savings_goals
 from ..data.repositories.ledger import create_rule
 from ..data.repositories.sessions import save_session
+from ..data.services.category_usage import load_category_usage, record_category_usage
 from ..data.services.entry import quick_entry
 from ..data.services.settle import settle_focus_session
 from .theme import COLORS
 from .widgets import Card, Chip, GhostButton, H2, H3, Muted, PrimaryButton, Row, Tiny, clear_layout
-
-CATEGORIES = [
-    ("c-food", "餐饮"),
-    ("c-transport", "交通"),
-    ("c-fun", "娱乐"),
-    ("c-shop", "购物"),
-    ("c-daily", "日用"),
-    ("c-other", "其他"),
-]
 
 TAGS = [("tag-focus", "专注"), ("tag-flow", "心流"), ("tag-tired", "疲惫"), ("tag-anxious", "焦虑")]
 
@@ -65,7 +60,7 @@ def describe_action(action: dict) -> str:
 
 
 class QuickEntryDialog(QDialog):
-    """3 步：输金额 → 选分类 → 回车/保存。不做二次确认。"""
+    """金额速选/微调 + 两级分类；回车保存，不做二次确认。"""
 
     def __init__(self, db: Database, tz_offset_minutes: int, parent=None):
         super().__init__(parent)
@@ -76,31 +71,80 @@ class QuickEntryDialog(QDialog):
         self.setFixedWidth(470)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(26, 22, 26, 22)
-        layout.setSpacing(14)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(10)
 
         layout.addWidget(H2("记一笔"))
-        layout.addWidget(Muted("输入金额，选个分类，回车保存。"))
+        layout.addWidget(Muted("点金额速选或微调，也可以直接输入；分类先点大类再点子类。"))
 
         self.amount = QLineEdit()
+        self.amount.setValidator(QRegExpValidator(QRegExp(r"\d{0,6}(\.\d{0,2})?"), self.amount))
         self.amount.setPlaceholderText("0.00")
         self.amount.setAlignment(Qt.AlignRight)
-        self.amount.setStyleSheet("font-size: 34px; padding: 12px; border-radius: 10px;")
+        self.amount.setStyleSheet("font-size: 32px; padding: 10px; border-radius: 10px;")
         self.amount.returnPressed.connect(self._save)
         layout.addWidget(self.amount)
 
-        layout.addWidget(Tiny("分类（可留空）"))
-        chip_row = Row(spacing=6)
-        self.chips: List[Chip] = []
-        for category_id, name in CATEGORIES:
-            chip = Chip(name)
-            chip.setProperty("category_id", category_id)
-            chip.setProperty("category_name", name)
-            chip.clicked.connect(lambda _checked, c=chip: self._select(c))
-            self.chips.append(chip)
-            chip_row.add(chip)
-        chip_row.add(1)
-        layout.addWidget(chip_row)
+        quick_row = Row(spacing=6)
+        for value in QUICK_YUAN:
+            button = GhostButton(f"¥{value}")
+            button.clicked.connect(lambda _checked=False, v=value: self._set_amount(str(v)))
+            quick_row.add(button)
+        quick_row.add(1)
+        layout.addWidget(quick_row)
+
+        self._recent = self._load_recent_amounts()
+        if self._recent:
+            recent_row = Row(spacing=6)
+            recent_row.add(Tiny("最近"))
+            for cents in self._recent:
+                button = GhostButton(format_cents(cents))
+                button.clicked.connect(
+                    lambda _checked=False, c=cents: self._set_amount(cents_to_yuan(c))
+                )
+                recent_row.add(button)
+            recent_row.add(1)
+            layout.addWidget(recent_row)
+
+        self._hold_delta = 0
+        self._hold_delay = QTimer(self)
+        self._hold_delay.setSingleShot(True)
+        self._hold_delay.setInterval(380)
+        self._hold_delay.timeout.connect(self._start_repeat)
+        self._repeat_timer = QTimer(self)
+        self._repeat_timer.setInterval(90)
+        self._repeat_timer.timeout.connect(lambda: self._apply_delta(self._hold_delta))
+
+        adjust_row = Row(spacing=6)
+        adjust_row.add(Tiny("微调"))
+        for label, delta in (("−1", -1), ("+1", 1), ("+10", 10)):
+            button = GhostButton(label)
+            button.setToolTip("按住可连续增减，金额不会为负")
+            button.pressed.connect(lambda d=delta: self._start_adjust(d))
+            button.released.connect(self._stop_adjust)
+            adjust_row.add(button)
+        adjust_row.add(1)
+        layout.addWidget(adjust_row)
+
+        layout.addWidget(Tiny("分类（可留空；子类按最近使用与频次排序）"))
+        self._usage = load_category_usage(self.db)
+        self._top_id = TOP_CATEGORIES[0][0]
+        self._category_id: Optional[str] = None
+        self._category_name: Optional[str] = None
+        top_row = Row(spacing=6)
+        self._top_chips: List[Chip] = []
+        for top_id, name in TOP_CATEGORIES:
+            chip = Chip(name, checked=top_id == self._top_id)
+            chip.setProperty("top_id", top_id)
+            chip.clicked.connect(lambda _checked, t=top_id: self._select_top(t))
+            self._top_chips.append(chip)
+            top_row.add(chip)
+        top_row.add(1)
+        layout.addWidget(top_row)
+
+        self._leaf_row = Row(spacing=6)
+        layout.addWidget(self._leaf_row)
+        self._render_leaves()
 
         self._pair_offset = 0
         self._pairs = pick_pairs(self._pair_offset, 2)
@@ -137,11 +181,79 @@ class QuickEntryDialog(QDialog):
 
         self.amount.setFocus()
 
-    def _select(self, chip: Chip) -> None:
-        for other in self.chips:
-            if other is not chip:
-                other.setChecked(False)
-        chip.setChecked(True)
+    # ---------- 金额 ----------
+    def _set_amount(self, text: str) -> None:
+        self.amount.setText(text)
+        self.amount.setFocus()
+
+    def _apply_delta(self, delta: int) -> None:
+        self.amount.setText(apply_yuan_delta(self.amount.text(), delta))
+
+    def _start_adjust(self, delta: int) -> None:
+        self._stop_adjust()
+        self._hold_delta = delta
+        self._apply_delta(delta)
+        self._hold_delay.start()
+
+    def _start_repeat(self) -> None:
+        self._repeat_timer.start()
+
+    def _stop_adjust(self) -> None:
+        self._hold_delay.stop()
+        self._repeat_timer.stop()
+
+    def done(self, result: int) -> None:
+        self._stop_adjust()
+        super().done(result)
+
+    def _load_recent_amounts(self) -> List[int]:
+        if self.db.cipher is None:
+            return []
+        rows = self.db.all(
+            "SELECT amount_cents FROM txn WHERE deleted_at IS NULL AND type = 'expense' "
+            "ORDER BY occurred_at DESC LIMIT 50"
+        )
+        values = []
+        for row in rows:
+            value = self.db.cipher.decrypt_int("txn", "amount_cents", row["amount_cents"])
+            if value is not None:
+                values.append(value)
+        return recent_amount_cents(values, [v * 100 for v in QUICK_YUAN], 3)
+
+    # ---------- 分类 ----------
+    def _select_top(self, top_id: str) -> None:
+        self._top_id = top_id
+        for chip in self._top_chips:
+            chip.setChecked(chip.property("top_id") == top_id)
+        if self._category_id:
+            mapped = top_category(self._category_id)
+            if not mapped or mapped[0] != top_id:
+                self._category_id = None
+                self._category_name = None
+        self._render_leaves()
+
+    def _render_leaves(self) -> None:
+        clear_layout(self._leaf_row.layout_)
+        self._leaf_chips: List[Chip] = []
+        for leaf_id, name in sort_leaves(self._top_id, self._usage):
+            chip = Chip(name, checked=self._category_id == leaf_id)
+            chip.setProperty("category_id", leaf_id)
+            chip.setProperty("category_name", name)
+            count = int((self._usage.get(leaf_id) or {}).get("count") or 0)
+            chip.setToolTip(f"用过 {count} 次" if count else "还没用过")
+            chip.clicked.connect(lambda _checked, c=chip: self._select_leaf(c))
+            self._leaf_chips.append(chip)
+            self._leaf_row.add(chip)
+
+    def _select_leaf(self, chip: Chip) -> None:
+        for other in self._leaf_chips:
+            other.setChecked(other is chip)
+        if chip.isChecked():
+            self._category_id = chip.property("category_id")
+            self._category_name = chip.property("category_name")
+        else:
+            self._category_id = None
+            self._category_name = None
 
     def _render_pairs(self) -> None:
         clear_layout(self.pairs_box)
@@ -197,22 +309,26 @@ class QuickEntryDialog(QDialog):
         if cents is None:
             self.error.setText("金额格式不对，最多两位小数，例如 18.50。")
             return
-        selected = next((c for c in self.chips if c.isChecked()), None)
         side = self._impulse_side
         text = self._impulse_text
         if side and not validate_choice(side, text, self._pairs):
             side, text = None, None
+        category_id = self._category_id
+        category_name = self._category_name
+        now_ms = QDateTime.currentMSecsSinceEpoch()
         result = quick_entry(
             self.db,
             amount_cents=cents,
-            now_ms=QDateTime.currentMSecsSinceEpoch(),
+            now_ms=now_ms,
             tz_offset_minutes=self.tz,
-            category_id=selected.property("category_id") if selected else None,
-            category_name=selected.property("category_name") if selected else None,
+            category_id=category_id,
+            category_name=category_name,
             is_impulse=side == SIDE_IMPULSE,
             impulse_side=side,
             impulse_text=text,
         )
+        if category_id:
+            record_category_usage(self.db, category_id, now_ms)
         self.txn = result.txn
         self.accept()
 

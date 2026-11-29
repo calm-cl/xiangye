@@ -418,7 +418,73 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
                 report["paired_tags"] = report["paired_tags"] and (
                     quick._impulse_side == "impulse"
                 )
-            quick.close()
+
+            quick._set_amount("20")
+            quick._apply_delta(10)
+            quick._apply_delta(1)
+            report["quick_amount_adjust"] = quick.amount.text() == "31.00"
+            snack = next(
+                (
+                    chip
+                    for chip in quick._leaf_chips
+                    if chip.property("category_id") == "food.snack"
+                ),
+                None,
+            )
+            if snack is not None:
+                snack.click()
+            app.processEvents()
+            shot = shots_dir / "mgmt-2b-categories.png"
+            quick.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+            report["two_level_category"] = bool(
+                snack is not None
+                and quick._category_id == "food.snack"
+                and len(quick._leaf_chips) == 4
+            )
+            quick._save()
+
+            from xiangye.data.repositories.ledger import list_recent_txns
+
+            latest = list_recent_txns(window.db, 1)
+            report["category_entry_saved"] = bool(
+                latest
+                and latest[0].amount_cents == 3100
+                and latest[0].category_id == "food.snack"
+            )
+
+            window.navigate(2)
+            app.processEvents()
+            shot = shots_dir / "mgmt-2c-ledger.png"
+            window.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+
+            window.navigate(3)
+            app.processEvents()
+            report_page = window.pages["周报"]
+            report_page.reload()
+            app.processEvents()
+            report_page.verticalScrollBar().setValue(0)
+            window.resize(1180, 1050)
+            app.processEvents()
+            shot = shots_dir / "mgmt-6-report.png"
+            window.grab().save(str(shot))
+            report["screenshots"].append(str(shot))
+            window.resize(1180, 800)
+            app.processEvents()
+            from xiangye.data.services.report import load_weekly_report
+
+            weekly = load_weekly_report(
+                window.db,
+                window.pages["周报"].week_start,
+                window.settings.tz_offset_minutes,
+                window.settings.week_budget_cents,
+            )
+            category_names = [item["category_name"] for item in weekly.metrics.categories]
+            report["report_category_structure"] = "食品" in category_names and all(
+                name in ("食品", "出行", "学习", "日用", "娱乐", "其他")
+                for name in category_names
+            )
 
             window.navigate(1)
             app.processEvents()
@@ -498,6 +564,10 @@ def run_selftest(app, window, log_path: Path, shots_dir: Path, report: dict) -> 
                 and report.get("rule_soft_delete")
                 and report.get("rule_restore")
                 and report.get("paired_tags")
+                and report.get("quick_amount_adjust")
+                and report.get("two_level_category")
+                and report.get("category_entry_saved")
+                and report.get("report_category_structure")
                 and report.get("focus_plan")
                 and report.get("manage_dialog")
                 and report.get("focus_reminder_inbox")

@@ -7,6 +7,7 @@ import math
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from ..categories import top_or_other
 from ..dates import add_days, days_between, week_start_of
 from ..money import format_cents
 
@@ -86,13 +87,14 @@ def aggregate_week(input_data: dict) -> WeekMetrics:
             if txn.get("is_impulse"):
                 impulse_count += 1
                 impulse_cents += amount
-            key = txn.get("category_id") or "uncategorized"
+            # 周报按大类聚合：food.snack → 食品；老 id / 未知 id 归「其他」。
+            key, name = top_or_other(txn.get("category_id"))
             if key in by_category:
                 by_category[key]["cents"] += amount
             else:
                 by_category[key] = {
                     "category_id": key,
-                    "category_name": txn.get("category_name") or "未分类",
+                    "category_name": name,
                     "cents": amount,
                     "share": 0.0,
                 }

@@ -10,6 +10,7 @@ import json
 import zipfile
 from typing import Dict
 
+from ...core.categories import top_category
 from ...core.money import cents_to_yuan
 from ..db import Database
 from ..repositories.habits import list_checkins, list_habits, list_savings_goals, list_templates
@@ -40,6 +41,12 @@ def build_export_bundle(db: Database, now_ms: int, app_version: str = "0.1.0") -
             "type": row["type"],
             "category_id": row["category_id"],
             "category_name": cipher.decrypt_text("txn", "category_name", row["category_name"]),
+            "category_top_id": (
+                top_category(row["category_id"])[0] if top_category(row["category_id"]) else None
+            ),
+            "category_top_name": (
+                top_category(row["category_id"])[1] if top_category(row["category_id"]) else None
+            ),
             "is_impulse": row["is_impulse"],
             "impulse_side": row["impulse_side"],
             "impulse_text": cipher.decrypt_text("txn", "impulse_text", row["impulse_text"]),
@@ -218,6 +225,8 @@ def build_export_bundle(db: Database, now_ms: int, app_version: str = "0.1.0") -
                 t["type"],
                 t["category_id"],
                 t["category_name"],
+                t["category_top_id"],
+                t["category_top_name"],
                 t["is_impulse"],
                 t["impulse_side"],
                 t["impulse_text"],
@@ -241,6 +250,8 @@ def build_export_bundle(db: Database, now_ms: int, app_version: str = "0.1.0") -
             "type",
             "category_id",
             "category_name",
+            "category_top_id",
+            "category_top_name",
             "is_impulse",
             "impulse_side",
             "impulse_text",
